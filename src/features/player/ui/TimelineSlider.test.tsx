@@ -96,6 +96,28 @@ describe("TimelineSlider Component", () => {
     expect(slider?.querySelector(".bg-accent-primary")).not.toBeNull();
   });
 
+  it("takes a palette fill that falls back to the app accent", () => {
+    const fillColour = "var(--album-accent, var(--accent-primary))";
+    act(() => {
+      root?.render(
+        <TimelineSlider
+          positionMs={30000}
+          durationMs={180000}
+          onSeek={vi.fn()}
+          fillColor={fillColour}
+        />,
+      );
+    });
+    const fill = container?.querySelector<HTMLElement>(
+      '[role="slider"] div[style*="translateX"]',
+    );
+
+    expect(fill?.style.backgroundColor).toBe(fillColour);
+    // the colour blends between palettes, the scrub keeps its 100 ms feel
+    expect(fill?.style.transition).toContain("background-color 700ms");
+    expect(fill?.style.transition).toContain("transform 100ms");
+  });
+
   it("handles keyboard seek (ArrowRight/ArrowLeft/Home/End)", () => {
     const handleSeek = vi.fn();
     act(() => {

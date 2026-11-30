@@ -12,6 +12,17 @@ export function isRadioContext(context: string | null | undefined): boolean {
   );
 }
 
+export function radioContextFor(trackId: string): string {
+  return `${RADIO_CONTEXT_PREFIX}${trackId}`;
+}
+
+/** the track that seeded the station, or null when the context is not radio */
+export function radioSeedId(context: string | null | undefined): string | null {
+  if (typeof context !== "string" || !isRadioContext(context)) return null;
+  const id = context.slice(RADIO_CONTEXT_PREFIX.length);
+  return id.length > 0 ? id : null;
+}
+
 /** what the repeat button switches to: off -> all -> one -> off, radio skips "all" */
 export function nextRepeatMode(
   current: RepeatMode,

@@ -9,11 +9,13 @@ import { useOfflineModeStore } from "@/features/connectivity";
 export interface SidebarNavItemsProps {
   searchOpen: boolean;
   onSearchToggle: () => void;
+  expanded?: boolean;
 }
 
 export function SidebarNavItems({
   searchOpen,
   onSearchToggle,
+  expanded = false,
 }: SidebarNavItemsProps) {
   const { pathname } = useLocation();
   const { t } = useTranslation();
@@ -39,6 +41,15 @@ export function SidebarNavItems({
     return href ? isRouteActive(href) : false;
   };
 
+  const rowClass = cn(
+    "group relative flex cursor-pointer items-center rounded-control transition-colors duration-150",
+    expanded
+      ? "h-9 w-full gap-3 px-2.5"
+      : "h-9 w-9 justify-center active:scale-[0.96]",
+  );
+  const activeRow = "bg-black/[0.05] dark:bg-white/[0.07]";
+  const idleRow = "hover:bg-black/[0.04] dark:hover:bg-white/[0.05]";
+
   return (
     <>
       {sidebarNavItems
@@ -47,66 +58,81 @@ export function SidebarNavItems({
         .map((item) => {
           const active = isItemActive(item.id, item.href);
           const Icon = item.Icon;
-          const tooltipLabel = t(`common.sidebar.${item.id}`) || item.label;
+          const label = t(`common.sidebar.${item.id}`) || item.label;
+          const content = (
+            <>
+              {expanded && active ? (
+                <span
+                  aria-hidden
+                  className="absolute top-1/2 left-0 h-4 w-[2px] -translate-y-1/2 rounded-full bg-accent-primary"
+                />
+              ) : null}
+              <Icon
+                size={expanded ? 20 : 24}
+                className={cn(
+                  "relative z-10 shrink-0 text-text-primary",
+                  active
+                    ? "opacity-100"
+                    : "opacity-55 transition-opacity duration-150 ease-out group-hover:opacity-90",
+                )}
+              />
+              {expanded ? (
+                <span className="truncate text-label font-[500] text-text-primary">
+                  {label}
+                </span>
+              ) : null}
+            </>
+          );
+          const className = cn(rowClass, active ? activeRow : idleRow);
 
           if (item.id === "search") {
-            return (
+            const button = (
+              <button
+                type="button"
+                aria-pressed={searchOpen}
+                aria-label={label}
+                onClick={onSearchToggle}
+                className={cn(className, "border-0 bg-transparent p-0")}
+              >
+                {content}
+              </button>
+            );
+            return expanded ? (
+              <div key={item.id}>{button}</div>
+            ) : (
               <Tooltip
                 key={item.id}
-                content={tooltipLabel}
+                content={label}
                 side="right"
                 sideOffset={12}
               >
-                <button
-                  type="button"
-                  aria-pressed={searchOpen}
-                  onClick={onSearchToggle}
-                  className="group relative inline-flex items-center justify-center bg-transparent border-0 p-0 cursor-pointer active:scale-[0.96] transition-transform duration-100"
-                >
-                  <Icon
-                    size={26}
-                    className={cn(
-                      "relative z-10 text-text-primary transition-opacity duration-150 ease-out",
-                      active
-                        ? "opacity-100"
-                        : "opacity-55 group-hover:opacity-90",
-                    )}
-                  />
-                </button>
+                {button}
               </Tooltip>
             );
           }
 
-          return (
-            <Tooltip
-              key={item.id}
-              content={tooltipLabel}
-              side="right"
-              sideOffset={12}
+          const link = (
+            <Link
+              to={item.href!}
+              aria-label={label}
+              aria-current={active ? "page" : undefined}
+              onPointerDown={(event) => {
+                if (event.button === 0) setPendingHref(item.href!);
+              }}
+              onPointerLeave={(event) => {
+                if (event.buttons & 1) setPendingHref(null);
+              }}
+              onPointerCancel={() => setPendingHref(null)}
+              className={className}
             >
-              <Link
-                key={item.id}
-                to={item.href!}
-                aria-current={active ? "page" : undefined}
-                onPointerDown={(event) => {
-                  if (event.button === 0) setPendingHref(item.href!);
-                }}
-                onPointerLeave={(event) => {
-                  if (event.buttons & 1) setPendingHref(null);
-                }}
-                onPointerCancel={() => setPendingHref(null)}
-                className="group relative inline-flex items-center justify-center cursor-pointer active:scale-[0.96] transition-transform duration-100"
-              >
-                <Icon
-                  size={26}
-                  className={cn(
-                    "relative z-10 text-text-primary",
-                    active
-                      ? "opacity-100"
-                      : "opacity-55 transition-opacity duration-150 ease-out group-hover:opacity-90",
-                  )}
-                />
-              </Link>
+              {content}
+            </Link>
+          );
+          return expanded ? (
+            <div key={item.id}>{link}</div>
+          ) : (
+            <Tooltip key={item.id} content={label} side="right" sideOffset={12}>
+              {link}
             </Tooltip>
           );
         })}

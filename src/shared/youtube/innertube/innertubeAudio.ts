@@ -1,17 +1,15 @@
 import { InnertubeError, type InnertubeProfile } from "./innertubeClient";
-import {
-  PLAYBACK_PROFILES,
-  WEB_PLAYBACK_PROFILES,
-} from "./playbackProfiles";
+import { PLAYBACK_PROFILES, WEB_PLAYBACK_PROFILES } from "./playbackProfiles";
 import { log } from "@/shared/utils/logger";
 import {
   resetWebRemixSession,
   resolveWebRemixAudioStream,
 } from "./webRemixAudio";
 import { resolveWithProfile } from "./profileAudio";
-import { assertStreamReachable, isStreamRefused } from "./streamProbe";
+import { assertStreamReachable, isPlaybackRefused } from "./streamProbe";
 import type { ResolvedAudioStream } from "./innertubeAudioFormats";
 import { IS_WEB_TARGET } from "@/shared/config/runtimeTarget";
+import { markStartupStage } from "@/shared/media/playbackStartupTrace";
 
 export type { ResolvedAudioStream } from "./innertubeAudioFormats";
 
@@ -56,6 +54,7 @@ async function resolveViaWebRemix(
   videoId: string,
   options: ResolveAudioOptions,
   failures: string[],
+  onRefused: (error: unknown) => void,
 ): Promise<ResolvedAudioStream | null> {
   for (let attempt = 0; attempt < WEB_REMIX_ATTEMPTS; attempt += 1) {
     try {
@@ -69,6 +68,9 @@ async function resolveViaWebRemix(
       return stream;
     } catch (error) {
       if (options.signal?.aborted) throw error;
+      // The first definitive refusal is the signal the fallback hedge waits
+      // for: a different catalog can be asked while the profile sweep runs.
+      onRefused(error);
       resetWebRemixSession();
       const message = error instanceof Error ? error.message : String(error);
       lastWebRemixError = message;
@@ -97,6 +99,14 @@ export interface ResolveAudioOptions {
   signal?: AbortSignal;
   preferredCodec?: "opus" | "aac";
   profiles?: readonly InnertubeProfile[];
+  /**
+   * Fired once, on the first definitive refusal from a profile or WEB_REMIX: a
+   * stream URL rejected with 403, or a player response refused with a bot
+   * check / sign-in wall. Network errors, empty responses, video-specific
+   * playability failures and a paused WEB_REMIX do not count: those say
+   * nothing about whether another catalog would play.
+   */
+  onFirstRefusal?: () => void;
 }
 
 export function toVideoId(trackId: string): string | null {
@@ -118,6 +128,12 @@ export async function resolveDirectAudioStream(
   const failures: string[] = [];
   let profilesTried = 0;
   let profilesRefused = 0;
+  let refusalNotified = false;
+  const noteRefusal = (error: unknown) => {
+    if (refusalNotified || !isPlaybackRefused(error)) return;
+    refusalNotified = true;
+    options.onFirstRefusal?.();
+  };
   // WEB_REMIX is the only path with a PO token, and a PO token is the only way
   // past a bot check on a shared address; the browser mints one in the page and
   // relays the player script. The profiles that need that script still cannot
@@ -128,30 +144,41 @@ export async function resolveDirectAudioStream(
     (IS_WEB_TARGET ? WEB_PLAYBACK_PROFILES : PLAYBACK_PROFILES)
   ).filter((profile) => !IS_WEB_TARGET || !profile.requiresJsPlayer);
   if (webRemixAllowed && Date.now() >= webRemixRetryAt) {
-    const stream = await resolveViaWebRemix(videoId, options, failures);
+    const stream = await resolveViaWebRemix(
+      videoId,
+      options,
+      failures,
+      noteRefusal,
+    );
     if (stream) return stream;
   } else if (webRemixAllowed) {
     failures.push(`WEB_REMIX paused: ${lastWebRemixError}`);
   }
   for (const profile of orderedProfiles(profiles)) {
     profilesTried += 1;
+    markStartupStage("youtube:profile", profile.clientName);
     try {
       const stream = await resolveWithProfile(videoId, profile, options);
       lastWorkingProfile = profile;
       return stream;
     } catch (error) {
       if (options.signal?.aborted) throw error;
-      if (isStreamRefused(error)) profilesRefused += 1;
+      noteRefusal(error);
+      // A bot-check playability refusal is as much a network refusal as a 403
+      // on the stream URL: both mean another upload would be refused too.
+      if (isPlaybackRefused(error)) profilesRefused += 1;
       failures.push(
         `${profile.clientName}: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   }
-  if (profilesTried > 0 && profilesRefused === profilesTried)
+  if (profilesTried > 0 && profilesRefused === profilesTried) {
+    markStartupStage("youtube:all_refused", String(profilesTried));
     throw new InnertubeError(
       `${STREAMS_REFUSED_MESSAGE} (${failures.join("; ")}).`,
       403,
     );
+  }
   if (IS_WEB_TARGET) {
     // A browser cannot sign in to YouTube, so the bot-check reason would send
     // the listener to a wall the page cannot cross. Report a plain failure;

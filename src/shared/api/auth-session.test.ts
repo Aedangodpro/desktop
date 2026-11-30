@@ -81,6 +81,17 @@ describe("session persistence", () => {
     expect(session.getAuthSession()).toBeNull();
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
   });
+
+  it("stays signed out inside the shell preview even with a session", () => {
+    session.setAuthSession(tokens());
+    (window as unknown as Record<string, unknown>).__linerPreview = true;
+    try {
+      expect(session.getAuthSession()).toBeNull();
+      expect(localStorage.getItem(STORAGE_KEY)).not.toBeNull();
+    } finally {
+      delete (window as unknown as Record<string, unknown>).__linerPreview;
+    }
+  });
 });
 
 describe("session expiry", () => {

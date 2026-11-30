@@ -18,7 +18,14 @@ export function FullscreenCoverArt({ sizes }: FullscreenCoverArtProps) {
       layout
       transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
       data-ambient-hole
-      style={{ borderRadius: 12 }}
+      style={{
+        borderRadius: 12,
+        // A single static shadow, tinted by the cover. It is painted once and
+        // only re-blended when the palette changes, so the warp behind it does
+        // not make it a per-frame cost.
+        boxShadow: "0 20px 64px -24px var(--album-glow, transparent)",
+        transition: "box-shadow 700ms ease-out",
+      }}
       className={cn(
         "relative aspect-square w-full shrink-0 overflow-hidden bg-black/20",
         coverUrl && !isCoverLoaded && "animate-pulse",

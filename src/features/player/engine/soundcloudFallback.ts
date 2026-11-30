@@ -5,6 +5,7 @@ import {
 } from "@/shared/media/soundcloud";
 import { rethrowIfAborted } from "@/shared/utils/abort";
 import { log } from "@/shared/utils/logger";
+import { markStartupStage } from "@/shared/media/playbackStartupTrace";
 import { explainRecordingMatch } from "./playbackAlternates";
 import type { PlayableTrack } from "./playbackStream";
 
@@ -163,12 +164,18 @@ export async function findSoundCloudUploads(
   const queries = searchQueries(track);
   if (queries.length === 0) return [];
 
+  markStartupStage("soundcloud:search_start");
   const first = await searchBoth(queries, SOUNDCLOUD_FIRST_PASS_LIMIT, signal);
   let found = evaluate(track, first.batches);
   let batches = first.batches;
   let lastError = first.error;
+  markStartupStage(
+    "soundcloud:search_done",
+    `${batches.reduce((sum, hits) => sum + hits.length, 0)}hits/${found.length}match`,
+  );
 
   if (found.length === 0 && !signal?.aborted) {
+    markStartupStage("soundcloud:deep_search");
     const deep = await searchBoth(
       queries,
       SOUNDCLOUD_DEEP_SEARCH_LIMIT,
@@ -178,6 +185,10 @@ export async function findSoundCloudUploads(
     batches = deep.batches;
     lastError = deep.error ?? lastError;
     if (deepFound.length > 0) found = deepFound;
+    markStartupStage(
+      "soundcloud:deep_search_done",
+      `${batches.reduce((sum, hits) => sum + hits.length, 0)}hits/${found.length}match`,
+    );
   }
 
   if (found.length === 0) {

@@ -1,4 +1,9 @@
-import { rgbToHsl } from "@/shared/lib/color";
+import {
+  contrastRatio,
+  hslToRgb,
+  parseHslColor,
+  rgbToHsl,
+} from "@/shared/lib/color";
 
 export type WallpaperSwatches = [string, string, string];
 
@@ -70,7 +75,8 @@ function buildPalette(
   isDark: boolean,
 ): WallpaperPalette {
   if (isDark) {
-    const accent = hsl(hue, tuneSaturation(saturation, 1.2, 0.45, 0.9), 0.63);
+    const accentSaturation = tuneSaturation(saturation, 1.2, 0.45, 0.9);
+    const accent = hsl(hue, accentSaturation, 0.63);
     return {
       accent,
       accentSoft: hsl(hue, tuneSaturation(saturation, 1.05, 0.4, 0.82), 0.75),
@@ -94,7 +100,8 @@ function buildPalette(
     };
   }
 
-  const accent = hsl(hue, tuneSaturation(saturation, 1.15, 0.45, 0.88), 0.45);
+  const accentSaturation = tuneSaturation(saturation, 1.15, 0.45, 0.88);
+  const accent = hsl(hue, accentSaturation, 0.45);
   return {
     accent,
     accentSoft: hsl(hue, tuneSaturation(saturation, 1, 0.4, 0.8), 0.58),
@@ -121,6 +128,27 @@ function buildPalette(
 /** Quiet slate palette used when a wallpaper has no usable colour. */
 export function neutralWallpaperPalette(isDark: boolean): WallpaperPalette {
   return buildPalette(0.58, 0.18, 0.62, 0.14, isDark);
+}
+
+/**
+ * Label colour for a surface filled with `accent`. Derived rather than stored:
+ * palettes persisted before this existed (and any cached palette) still get a
+ * readable button, and the answer is always the better of black or white —
+ * every colour clears 4.5:1 against one of them.
+ *
+ * Returns null for a colour the HSL parser does not understand, so the caller
+ * can leave the theme's button pair alone instead of guessing.
+ */
+export function textColorForAccent(
+  accent: string,
+): "#000000" | "#ffffff" | null {
+  const parsed = parseHslColor(accent);
+  if (!parsed) return null;
+
+  const rgb = hslToRgb(parsed.hue, parsed.saturation, parsed.lightness);
+  return contrastRatio(rgb, [0, 0, 0]) >= contrastRatio(rgb, [255, 255, 255])
+    ? "#000000"
+    : "#ffffff";
 }
 
 interface HueBucket {

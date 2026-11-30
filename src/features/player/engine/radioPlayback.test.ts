@@ -48,6 +48,19 @@ describe("radio playback", () => {
     vi.restoreAllMocks();
   });
 
+  it("reports how many picks the station added, and the failure reason", async () => {
+    getRadio.mockResolvedValueOnce(radioItems(["b", "c"]));
+    expect(await playerEngine.startRadioStation(mk("a"))).toEqual({
+      ok: true,
+      queued: 2,
+    });
+
+    getRadio.mockRejectedValueOnce(new Error("radio offline"));
+    const failed = await playerEngine.startRadioStation(mk("d"));
+    expect(failed.ok).toBe(false);
+    expect(failed.error).toContain("radio offline");
+  });
+
   it("turns repeat-all off when a station starts", async () => {
     getRadio.mockResolvedValue(radioItems(["b", "c"]));
     playerEngine.setRepeat("all");

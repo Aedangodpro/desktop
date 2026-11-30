@@ -29,9 +29,12 @@ export interface VisualModeState {
    */
   autoMode: VisualMode | null;
   ambientAvailable: boolean;
+  /** Tint the player with the current cover; the wallpaper keeps the app. */
+  albumTheme: boolean;
   setMode: (mode: VisualMode) => void;
   setAutoMode: (mode: VisualMode | null) => void;
   setAmbientAvailable: (available: boolean) => void;
+  setAlbumTheme: (albumTheme: boolean) => void;
 }
 
 export const useVisualModeStore = create<VisualModeState>()(
@@ -45,14 +48,19 @@ export const useVisualModeStore = create<VisualModeState>()(
       mode: isSoftwareGpu() ? "lite" : isWeakDevice() ? "balanced" : "full",
       autoMode: null,
       ambientAvailable: false,
+      albumTheme: true,
       setMode: (mode) => set({ mode, autoMode: null }),
       setAutoMode: (autoMode) => set({ autoMode }),
       setAmbientAvailable: (ambientAvailable) => set({ ambientAvailable }),
+      setAlbumTheme: (albumTheme) => set({ albumTheme }),
     }),
     {
       name: "liner_visual_mode",
       storage: createJSONStorage(() => localStorage),
-      partialize: (state) => ({ mode: state.mode }),
+      partialize: (state) => ({
+        mode: state.mode,
+        albumTheme: state.albumTheme,
+      }),
     },
   ),
 );
@@ -78,5 +86,8 @@ export const useLyricsEdgeFade = () => useEffectiveVisualMode() !== "lite";
 export const useLyricsEdgeBlur = () => useEffectiveVisualMode() === "full";
 
 export const useKawarpEnabled = () => useEffectiveVisualMode() !== "lite";
+
+export const useAlbumThemeEnabled = () =>
+  useVisualModeStore((state) => state.albumTheme);
 
 export const useGlassBlur = () => useEffectiveVisualMode() === "full";

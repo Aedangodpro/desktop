@@ -36,135 +36,18 @@ import { isEqActive } from "../engine/equalizer";
 import { TimelineSlider, formatPlaybackTime } from "./TimelineSlider";
 import { Visualizer } from "./Visualizer";
 import { useTheme } from "next-themes";
-import { useCoverReady, CoverImage, loadCoverElement } from "@/features/covers";
-import { useHasPageBackdrop } from "@/features/settings/store/customizationStore";
+import { useCoverReady, CoverImage } from "@/features/covers";
+import { useAlbumPalette, type AlbumSurface } from "../hooks/useAlbumPalette";
 import { ArtistAvatar, ArtistLink } from "@/features/artist";
 import { isLocalTrackId } from "@/shared/media/local";
 import DropdownMenu from "@/shared/ui/DropdownMenu";
 import { useSongMenuItems } from "../hooks/useSongMenuItems";
-
-function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
-  r /= 255;
-  g /= 255;
-  b /= 255;
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  let h = 0;
-  let s = 0;
-  const l = (max + min) / 2;
-
-  if (max !== min) {
-    const d = max - min;
-    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-    switch (max) {
-      case r:
-        h = (g - b) / d + (g < b ? 6 : 0);
-        break;
-      case g:
-        h = (b - r) / d + 2;
-        break;
-      case b:
-        h = (r - g) / d + 4;
-        break;
-    }
-    h /= 6;
-  }
-  return [h, s, l];
-}
-
-function hslToRgb(h: number, s: number, l: number): [number, number, number] {
-  let r: number, g: number, b: number;
-  if (s === 0) {
-    r = g = b = l;
-  } else {
-    const hue2rgb = (p: number, q: number, t: number) => {
-      if (t < 0) t += 1;
-      if (t > 1) t -= 1;
-      if (t < 1 / 6) return p + (q - p) * 6 * t;
-      if (t < 1 / 2) return q;
-      if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
-      return p;
-    };
-    const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
-    const p = 2 * l - q;
-    r = hue2rgb(p, q, h + 1 / 3);
-    g = hue2rgb(p, q, h);
-    b = hue2rgb(p, q, h - 1 / 3);
-  }
-  return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
-}
 
 const ACCENT_LIGHT = "rgb(23, 23, 23)";
 const ACCENT_DARK = "rgb(255, 255, 255)";
 
 function defaultAccentFor(isLight: boolean): string {
   return isLight ? ACCENT_LIGHT : ACCENT_DARK;
-}
-
-function extractAccentColor(
-  canvas: HTMLCanvasElement,
-  isLight: boolean,
-): string {
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx) return defaultAccentFor(isLight);
-
-  const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-  let totalWeight = 0;
-  let weightedR = 0;
-  let weightedG = 0;
-  let weightedB = 0;
-  let totalR = 0;
-  let totalG = 0;
-  let totalB = 0;
-  const count = data.length / 4;
-
-  for (let i = 0; i < data.length; i += 4) {
-    const r = data[i];
-    const g = data[i + 1];
-    const b = data[i + 2];
-    totalR += r;
-    totalG += g;
-    totalB += b;
-
-    const [, s, l] = rgbToHsl(r, g, b);
-    if (l > 0.08 && l < 0.95 && s > 0.1) {
-      const vibrancy = s * (1 - Math.abs(l - 0.5) * 1.5);
-      const weight = Math.max(0.01, vibrancy * vibrancy);
-      weightedR += r * weight;
-      weightedG += g * weight;
-      weightedB += b * weight;
-      totalWeight += weight;
-    }
-  }
-
-  const finalR = Math.round(
-    totalWeight > 0.5 ? weightedR / totalWeight : totalR / count,
-  );
-  const finalG = Math.round(
-    totalWeight > 0.5 ? weightedG / totalWeight : totalG / count,
-  );
-  const finalB = Math.round(
-    totalWeight > 0.5 ? weightedB / totalWeight : totalB / count,
-  );
-
-  const [h, s, l] = rgbToHsl(finalR, finalG, finalB);
-
-  if (isLight) {
-    if (s < 0.12) return "rgb(30, 30, 30)";
-    const solidL = Math.max(0.36, Math.min(0.46, l > 0.55 ? 0.4 : l));
-    const solidS = Math.max(0.75, s);
-    const [solidR, solidG, solidB] = hslToRgb(h, solidS, solidL);
-    return `rgb(${solidR}, ${solidG}, ${solidB})`;
-  }
-
-  // Achromatic / monochrome covers fall back to the theme foreground
-  if (s < 0.12) return ACCENT_DARK;
-
-  // Keep the accent vibrant and legible on dark backgrounds
-  const solidL = Math.max(0.65, Math.min(0.82, l < 0.45 ? 0.7 : l));
-  const solidS = Math.max(0.7, s);
-  const [solidR, solidG, solidB] = hslToRgb(h, solidS, solidL);
-  return `rgb(${solidR}, ${solidG}, ${solidB})`;
 }
 
 interface VolumeSliderProps {
@@ -288,46 +171,17 @@ function MiniPlayer({
       document.documentElement.getAttribute("data-theme") === "light";
   const miniPlayerStyle = usePlayerStore((state) => state.miniPlayerStyle);
   const usesRoundedStyle = !embedded && miniPlayerStyle === "rounded";
-  const hasPageBackdrop = useHasPageBackdrop();
-  const [accentColorSolid, setAccentColorSolid] = useState(
-    defaultAccentFor(isLight),
-  );
-
   const coverUrl = player.currentTrack?.coverUrl || "";
-
-  const applyAccentColor = useCallback(
-    (img: HTMLImageElement) => {
-      try {
-        const canvas = document.createElement("canvas");
-        canvas.width = 64;
-        canvas.height = 64;
-        const ctx = canvas.getContext("2d", { willReadFrequently: true });
-        if (!ctx) {
-          setAccentColorSolid(defaultAccentFor(isLight));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, 64, 64);
-        setAccentColorSolid(extractAccentColor(canvas, isLight));
-      } catch {
-        setAccentColorSolid(defaultAccentFor(isLight));
-      }
-    },
-    [isLight],
-  );
-
-  useEffect(() => {
-    if (!coverUrl) {
-      setAccentColorSolid(defaultAccentFor(isLight));
-      return;
-    }
-    let active = true;
-    void loadCoverElement(coverUrl).then((img) => {
-      if (active && img) applyAccentColor(img);
-    });
-    return () => {
-      active = false;
-    };
-  }, [coverUrl, isLight, applyAccentColor]);
+  // One palette for the whole player: the dock asks for the surface it is
+  // actually painted on, so a light dock gets a dark accent rather than a
+  // light-tuned colour copied from the fullscreen player. This replaces the
+  // dock's own 64×64 extractor, which was uncached and duplicated the sample.
+  const albumSurface: AlbumSurface = isLight ? "dock-light" : "dock-dark";
+  const albumPalette = useAlbumPalette(coverUrl || undefined, albumSurface);
+  const accentColorSolid = albumPalette?.accent ?? defaultAccentFor(isLight);
+  const accentInk =
+    albumPalette?.accentInk ?? (isLight ? "#ffffff" : "#0a0a0a");
+  const coverGlow = albumPalette?.glow;
 
   const [speedOpen, setSpeedOpen] = useState(false);
   const [speedPopupStyle, setSpeedPopupStyle] = useState<React.CSSProperties>(
@@ -505,7 +359,7 @@ function MiniPlayer({
   return (
     <div
       ref={miniPlayerRootRef}
-      className="@container relative h-[84px] w-full select-none"
+      className="@container relative h-[76px] w-full select-none"
     >
       <AnimatePresence>
         {speedOpen && (
@@ -516,7 +370,7 @@ function MiniPlayer({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10, scale: 0.985 }}
             transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-            className="absolute bottom-[92px] z-[92] w-[300px] rounded-[14px] p-[16px] bg-fill backdrop-blur-2xl backdrop-saturate-150 prevent-seek"
+            className="absolute bottom-[84px] z-[92] w-[300px] rounded-[14px] p-[16px] bg-fill backdrop-blur-2xl backdrop-saturate-150 prevent-seek"
             style={speedPopupStyle}
             onPointerDown={(e) => e.stopPropagation()}
           >
@@ -534,7 +388,7 @@ function MiniPlayer({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10, scale: 0.985 }}
             transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-            className="absolute bottom-[92px] z-[92] w-[300px] rounded-[14px] p-[16px] bg-fill backdrop-blur-2xl backdrop-saturate-150 prevent-seek"
+            className="absolute bottom-[84px] z-[92] w-[300px] rounded-[14px] p-[16px] bg-fill backdrop-blur-2xl backdrop-saturate-150 prevent-seek"
             style={eqPopupStyle}
             onPointerDown={(e) => e.stopPropagation()}
           >
@@ -544,19 +398,17 @@ function MiniPlayer({
       </AnimatePresence>
 
       <div
-        className={`relative h-[84px] w-full overflow-hidden ${
+        className={`relative h-[76px] w-full overflow-hidden ${
           usesRoundedStyle
             ? "rounded-full border-[0.5px] border-border-tertiary bg-bg-primary"
             : embedded
-              ? `rounded-item ${
-                  hasPageBackdrop
-                    ? "bg-bg-glass backdrop-blur-[48px] backdrop-saturate-150"
-                    : "bg-bg-primary"
-                }`
+              ? "rounded-item bg-bg-primary"
               : "rounded-3xl border-[0.5px] border-border-tertiary bg-bg-primary"
         }`}
       >
-        <div className="relative grid h-full grid-cols-[300px_minmax(0,1fr)_auto] pointer-events-none @max-[1120px]:grid-cols-[260px_minmax(0,1fr)_auto] @max-[900px]:grid-cols-[230px_minmax(0,1fr)_auto] @max-[760px]:grid-cols-[210px_minmax(0,1fr)_auto]">
+        {/* The track column grows past 300 px when the dock has room: a
+            three-word title was truncating with half the bar empty. */}
+        <div className="relative grid h-full grid-cols-[minmax(320px,380px)_minmax(0,1fr)_auto] pointer-events-none @max-[1120px]:grid-cols-[260px_minmax(0,1fr)_auto] @max-[900px]:grid-cols-[230px_minmax(0,1fr)_auto] @max-[760px]:grid-cols-[210px_minmax(0,1fr)_auto]">
           <div
             className="flex h-full items-center gap-[12px] px-[16px] pointer-events-none cursor-default"
             onContextMenu={handleTrackContextMenu}
@@ -578,9 +430,14 @@ function MiniPlayer({
               role="button"
               tabIndex={0}
               aria-label="Open player"
-              className={`relative h-[56px] w-[56px] shrink-0 overflow-hidden rounded-[10px] bg-bg-elevated cursor-pointer pointer-events-auto prevent-seek ${
+              className={`relative h-[48px] w-[48px] shrink-0 overflow-hidden rounded-[8px] bg-bg-elevated cursor-pointer pointer-events-auto prevent-seek ${
                 coverUrl && !isCoverLoaded ? "animate-pulse" : ""
               }`}
+              style={
+                coverGlow
+                  ? { boxShadow: `0 10px 26px -14px ${coverGlow}` }
+                  : undefined
+              }
               onClick={onFullscreenOpen}
               onPointerDown={(e) => e.stopPropagation()}
             >
@@ -588,14 +445,11 @@ function MiniPlayer({
                 key={coverUrl}
                 src={coverUrl}
                 alt="Track artwork"
-                width={56}
-                height={56}
+                width={48}
+                height={48}
                 priority
                 draggable={false}
-                onLoad={(e) => {
-                  applyAccentColor(e.currentTarget as HTMLImageElement);
-                }}
-                className="h-[56px] w-[56px] object-cover rounded-[10px]"
+                className="h-[48px] w-[48px] object-cover rounded-[8px]"
               />
             </div>
             <div className="flex min-w-0 flex-col pointer-events-none">
@@ -851,7 +705,9 @@ function MiniPlayer({
                   }}
                   style={{
                     backgroundColor: accentColorSolid,
-                    color: isLight ? "#ffffff" : "#0a0a0a",
+                    // chosen by contrast against the final accent, never
+                    // inferred from the app theme
+                    color: accentInk,
                     cursor: "pointer",
                   }}
                 >

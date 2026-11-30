@@ -11,7 +11,9 @@ import {
   readLocalLibrary,
   removeLocalPlaylistItem,
   resetLocalLibraryCache,
+  setLocalLibraryStorageKey,
   unlikeLocalTrack,
+  writeLocalLibrary,
 } from "./localLibrary";
 import {
   clearGuestMode,
@@ -119,6 +121,19 @@ describe("on-device library", () => {
     addLocalPlaylistTrack(playlist.id, track("a"));
     deleteLocalPlaylist(playlist.id);
     expect(readLocalLibrary().playlists).toHaveLength(0);
+  });
+
+  it("can write to an isolated key without touching the real library", () => {
+    const realBefore = localStorage.getItem(LOCAL_LIBRARY_KEY);
+    setLocalLibraryStorageKey("liner_preview_library_test");
+    try {
+      writeLocalLibrary({ playlists: [], liked: [] });
+      expect(localStorage.getItem("liner_preview_library_test")).not.toBeNull();
+      expect(localStorage.getItem(LOCAL_LIBRARY_KEY)).toBe(realBefore);
+    } finally {
+      setLocalLibraryStorageKey(LOCAL_LIBRARY_KEY);
+      resetLocalLibraryCache();
+    }
   });
 
   it("starts empty instead of throwing on unreadable storage", () => {

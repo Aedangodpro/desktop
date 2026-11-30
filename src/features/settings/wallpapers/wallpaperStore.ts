@@ -22,7 +22,10 @@ interface WallpaperState {
   selectedId: string | null;
   custom: CustomWallpaper | null;
   palettes: Record<string, WallpaperPalettes>;
+  /** soften the wallpaper behind the app; off renders the image sharp */
+  blurWallpaper: boolean;
   setSelectedId: (id: string | null) => void;
+  setBlurWallpaper: (blur: boolean) => void;
   setCustomWallpaper: (wallpaper: { dataUrl: string; name: string }) => void;
   clearCustomWallpaper: () => void;
   setPalette: (
@@ -40,7 +43,9 @@ export const useWallpaperStore = create<WallpaperState>()(
       selectedId: null,
       custom: null,
       palettes: {},
+      blurWallpaper: false,
       setSelectedId: (selectedId) => set({ selectedId }),
+      setBlurWallpaper: (blurWallpaper) => set({ blurWallpaper }),
       setCustomWallpaper: ({ dataUrl, name }) =>
         set((state) => {
           // The image changed, so any palette read from the old one is stale.
@@ -80,6 +85,7 @@ export const useWallpaperStore = create<WallpaperState>()(
         selectedId: state.selectedId,
         custom: state.custom,
         palettes: state.palettes,
+        blurWallpaper: state.blurWallpaper,
       }),
     },
   ),

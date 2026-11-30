@@ -87,9 +87,7 @@ function words(value: string): Set<string> {
       .split(" ")
       .filter(
         (word) =>
-          word.length > 0 &&
-          !YEAR_WORD.test(word) &&
-          !RELEASE_WORDS.has(word),
+          word.length > 0 && !YEAR_WORD.test(word) && !RELEASE_WORDS.has(word),
       ),
   );
 }
@@ -277,9 +275,7 @@ export function explainRecordingMatch(
   const required = words(primaryArtist ? `${title} ${primaryArtist}` : title);
   const uploader = candidate.uploader?.trim() ?? "";
   const candidateWords = words(
-    [candidate.title, ...candidate.artists, uploader]
-      .filter(Boolean)
-      .join(" "),
+    [candidate.title, ...candidate.artists, uploader].filter(Boolean).join(" "),
   );
   if (!includesAll(candidateWords, required))
     return rejected(
@@ -346,7 +342,11 @@ export function explainRecordingMatch(
     return rejected("extra_words", `${extraWords} extra title words`);
   if (!Number.isFinite(gap))
     return {
-      match: { rank: DURATION_TOLERANCE_MS + extraWords, extraWords, ownArtist },
+      match: {
+        rank: DURATION_TOLERANCE_MS + extraWords,
+        extraWords,
+        ownArtist,
+      },
     };
   return { match: { rank: gap, extraWords, ownArtist } };
 }
@@ -398,11 +398,17 @@ export async function findAlternateUploads(
   const seen = new Set([refusedVideoId]);
   const found: Array<{ id: string; gap: number }> = [];
 
-  for (const query of queries) {
-    const results = await searchRaw(query, undefined, signal).catch((error) => {
-      if (signal?.aborted) throw error;
-      return [];
-    });
+  // Both queries are independent relayed requests, and the result is sorted by
+  // duration anyway, so they go out together: one round trip instead of two.
+  const batches = await Promise.all(
+    queries.map((query) =>
+      searchRaw(query, undefined, signal).catch((error) => {
+        if (signal?.aborted) throw error;
+        return [];
+      }),
+    ),
+  );
+  for (const results of batches) {
     for (const result of results) {
       if (result.type !== "track") continue;
       const id = toVideoId(result.id);
@@ -417,7 +423,6 @@ export async function findAlternateUploads(
       if (rank === null) continue;
       found.push({ id, gap: rank });
     }
-    if (found.length >= MAX_CANDIDATES) break;
   }
 
   return found

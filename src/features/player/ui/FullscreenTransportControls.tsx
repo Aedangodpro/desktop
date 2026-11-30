@@ -6,9 +6,7 @@ import {
   Shuffle,
 } from "@solar-icons/react";
 import { PlayerMorphIcon, ICON_PLAY, ICON_PAUSE } from "./morphPlayerIcons";
-import {
-  usePlayerStore,
-} from "../store/playerStore";
+import { usePlayerStore } from "../store/playerStore";
 import { useShallow } from "zustand/react/shallow";
 import { playerEngine } from "../engine/playerEngine";
 import { isRadioContext, nextRepeatMode } from "../engine/radioMode";
@@ -89,7 +87,15 @@ export function FullscreenTransportControls() {
         onClick={() => void playerEngine.togglePlayPause()}
         className={cn(iconButtonClass, "h-[44px] w-[44px] opacity-95")}
       >
-        <PlayPauseIcon status={player.status} />
+        <span
+          className="inline-flex"
+          style={{
+            color: "var(--album-accent, #ffffff)",
+            transition: "color 700ms ease-out",
+          }}
+        >
+          <PlayPauseIcon status={player.status} />
+        </span>
       </button>
 
       <button

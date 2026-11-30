@@ -12,6 +12,10 @@ import { isSavedTrack } from "@/shared/media/saved";
 import { pitchShifter } from "./pitchShifter";
 import { FLAT_EQ, isEqActive } from "./equalizer";
 import { resolvePlaybackStream, type PlaybackStream } from "./streamResolver";
+import {
+  finishStartupRun,
+  markStartupStage,
+} from "@/shared/media/playbackStartupTrace";
 import { applyMediaSeek, type MediaSeekOptions } from "./seek";
 import { PlaybackCacheClock } from "./playbackCacheClock";
 import { logNowPlaying } from "./nowPlayingLog";
@@ -395,6 +399,7 @@ export class PlayerRuntime {
     ]) {
       audioEl.addEventListener(type, () => {
         if (this.isResetting || audioEl !== this.audio) return;
+        if (type === "loadedmetadata") markStartupStage("audio:metadata");
         this.syncMediaSessionPosition();
       });
     }
@@ -449,6 +454,8 @@ export class PlayerRuntime {
       if (this.isResetting || audioEl !== this.audio) return;
       this.clearStallWatchdog();
       log("green", "audio", "playing");
+      markStartupStage("audio:playing");
+      finishStartupRun("playing");
       if (this.recoveryHoldUntilMs === null) this.recoveryAttempts = 0;
       this.applyPlaybackRateAndPitch();
 
@@ -504,6 +511,8 @@ export class PlayerRuntime {
         audioEl.src,
       );
       log("red", "audio", `error (code ${code}): ${message}`);
+      markStartupStage("audio:error", String(code ?? "unknown"));
+      finishStartupRun("audio_error");
 
       const isDecode =
         code ===
@@ -806,6 +815,7 @@ export class PlayerRuntime {
   }
 
   private attachSource(url: string, isBlob: boolean, trackId: string) {
+    markStartupStage("audio:src", isBlob ? "blob" : "url");
     const previousBlob = this.activeBlobUrl;
     this.audio.src = url;
     this.activeBlobUrl = isBlob ? url : null;
@@ -820,6 +830,9 @@ export class PlayerRuntime {
     this.abortNextTrackPrefetch();
     this.loadAbortController?.abort();
     this.loadAbortController = null;
+    // A cancelled load is not a failure, but it must close the trace: an open
+    // run makes the next measurement read as "superseded".
+    finishStartupRun("stopped");
     this.backgroundCacheAbortController?.abort();
     this.backgroundCacheAbortController = null;
     this.currentTrackId = null;

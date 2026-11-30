@@ -39,6 +39,13 @@ import { findExactSongVersion } from "./exactSongVersion";
 import { appAllowsAccountPlayback } from "./accountPlayback";
 import { IS_WEB_TARGET } from "@/shared/config/runtimeTarget";
 import { mediaProxyUrl } from "@/web/proxyUrls";
+import {
+  beginStartupRun,
+  finishStartupRun,
+  markStartupStage,
+  resumeStartupTrace,
+  suspendStartupTrace,
+} from "@/shared/media/playbackStartupTrace";
 
 export interface ResolveStreamOptions {
   progressive?: boolean;
@@ -115,6 +122,7 @@ async function resolveYoutubeAudio(
   progressive: boolean,
   signal?: AbortSignal,
   profiles?: readonly InnertubeProfile[],
+  onFirstRefusal?: () => void,
 ): Promise<PlaybackStream> {
   if (
     isYoutubeSignedIn() &&
@@ -134,6 +142,7 @@ async function resolveYoutubeAudio(
     await resolveDirectAudioStream(videoId, {
       signal,
       ...(profiles ? { profiles } : {}),
+      ...(onFirstRefusal ? { onFirstRefusal } : {}),
     }),
   );
 }
@@ -197,16 +206,15 @@ async function findPlaybackReplacements(
   signal?: AbortSignal,
 ): Promise<string[]> {
   const ids: string[] = [];
-  // the catalog match is quality-vetted, so it gets the first try
-  const curated = await findYoutubeStandIn(track, signal, refusedVideoId).catch(
-    () => null,
-  );
+  // The catalog match is quality-vetted, so it gets the first try. Both
+  // searches are relayed requests that answer independently, so they run side
+  // by side instead of one after the other: the sequential pair was most of
+  // the wait before the first replacement was even probed.
+  const [curated, uploads] = await Promise.all([
+    findYoutubeStandIn(track, signal, refusedVideoId).catch(() => null),
+    findAlternateUploads(track, refusedVideoId, signal).catch(() => []),
+  ]);
   if (curated && curated !== refusedVideoId) ids.push(curated);
-  const uploads = await findAlternateUploads(
-    track,
-    refusedVideoId,
-    signal,
-  ).catch(() => []);
   for (const id of uploads) if (!ids.includes(id)) ids.push(id);
   return ids.slice(0, MAX_ALTERNATE_ATTEMPTS);
 }
@@ -228,6 +236,7 @@ async function playSoundCloudUploads(
         await resolveSoundCloudStream(upload, { signal }),
       );
       stream.standIn = true;
+      markStartupStage("soundcloud:selected", upload);
       log(
         "cyan",
         "playback",
@@ -251,10 +260,25 @@ async function playSoundCloudUploads(
 }
 
 /**
+ * How long YouTube re-uploads get after the first definitive refusal before a
+ * warm SoundCloud answer is preferred. A single refused video may still play
+ * through another upload, so the sweep is not abandoned at the first refusal;
+ * it is bounded so a flagged network cannot spend ten seconds on probes when
+ * another catalog already answered.
+ */
+export const REFUSAL_REPLACEMENT_BUDGET_MS = 3_500;
+
+/**
  * YouTube bot-checks individual uploads (Topic-channel audio especially) even
  * when the rest of the catalog plays. Another upload of the same recording is
  * usually accepted, so a refused video is retried as a stand-in before the
  * track is reported unavailable.
+ *
+ * The other catalog is the hedge: it starts on the first definitive refusal
+ * (not after the whole sweep) and is awaited only if YouTube loses. Starting
+ * early is what turns a refused track's 8–12 s into the time one SoundCloud
+ * search takes; starting on the first refusal rather than every network error
+ * keeps a healthy YouTube path from paying for it.
  */
 async function resolveYoutubeVideoWithStandIn(
   track: PlayableTrack,
@@ -262,47 +286,83 @@ async function resolveYoutubeVideoWithStandIn(
   progressive: boolean,
   signal?: AbortSignal,
 ): Promise<PlaybackStream> {
+  const soundCloudController = new AbortController();
+  const forwardAbort = () => soundCloudController.abort(signal?.reason);
+  if (signal?.aborted) forwardAbort();
+  else signal?.addEventListener("abort", forwardAbort, { once: true });
+  let soundCloudLookup: Promise<string[]> | null = null;
+  // The budget may only yield to an answer that actually arrived. A lookup
+  // still in flight, or one that found nothing, must not cut the re-upload
+  // sweep short. The box keeps TypeScript from narrowing the mutable field to
+  // `null` at the read below (it is assigned inside a callback).
+  const warm = { uploads: null as string[] | null };
+  const findSoundCloud = () => {
+    soundCloudLookup ??= findSoundCloudUploads(
+      track,
+      soundCloudController.signal,
+    )
+      .catch(() => [] as string[])
+      .then((uploads) => {
+        warm.uploads = uploads;
+        return uploads;
+      });
+    return soundCloudLookup;
+  };
+  let firstRefusalAt = 0;
+  const hedge = () => {
+    if (firstRefusalAt) return;
+    firstRefusalAt = Date.now();
+    markStartupStage("youtube:first_refusal");
+    markStartupStage("soundcloud:hedge_start");
+    void findSoundCloud();
+  };
   try {
-    return await resolveYoutubeAudio(videoId, progressive, signal);
-  } catch (error) {
-    if (isAbortError(error, signal)) throw error;
-    // Every profile's stream was refused, so this network is blocked for
-    // YouTube and a different video would be refused too: only another catalog
-    // can play the track.
-    const everyClientRefused =
-      error instanceof Error &&
-      error.message.startsWith(STREAMS_REFUSED_MESSAGE);
-    // The other catalog is searched now rather than after the YouTube probes:
-    // it is one relayed request that runs next to them, and when this network
-    // is refused it is the only source that can answer at all. Its own
-    // controller follows the load's signal, and cancels a search nobody will
-    // read once a replacement plays: the search costs two relayed requests and
-    // logs a line per rejected hit otherwise.
-    const soundCloudController = new AbortController();
-    const forwardAbort = () => soundCloudController.abort(signal?.reason);
-    if (signal?.aborted) forwardAbort();
-    else signal?.addEventListener("abort", forwardAbort, { once: true });
-    let soundCloudLookup: Promise<string[]> | null = null;
-    const findSoundCloud = () => {
-      soundCloudLookup ??= findSoundCloudUploads(
-        track,
-        soundCloudController.signal,
-      ).catch(() => [] as string[]);
-      return soundCloudLookup;
-    };
-    // When every client was refused the other catalog is the only source that
-    // can answer, so it is asked alongside the YouTube probes. Otherwise the
-    // re-uploads are tried first: asking SoundCloud eagerly cost two deep
-    // searches (and their payloads) for a track a re-upload plays fine.
-    if (everyClientRefused) void findSoundCloud();
     try {
+      return await resolveYoutubeAudio(
+        videoId,
+        progressive,
+        signal,
+        undefined,
+        hedge,
+      );
+    } catch (error) {
+      if (isAbortError(error, signal)) throw error;
+      // Every profile's stream was refused, so this network is blocked for
+      // YouTube and a different video would be refused too: only another
+      // catalog can play the track.
+      const everyClientRefused =
+        error instanceof Error &&
+        error.message.startsWith(STREAMS_REFUSED_MESSAGE);
+      markStartupStage(
+        "youtube:primary_failed",
+        everyClientRefused ? "all_refused" : "partial",
+      );
+      // When every client was refused the other catalog is the only source
+      // that can answer, so it is asked alongside the (skipped) probes.
+      if (everyClientRefused) void findSoundCloud();
       if (!everyClientRefused) {
+        markStartupStage("replacements:start");
         const replacements = await findPlaybackReplacements(
           track,
           videoId,
           signal,
         );
-        for (const replacement of replacements) {
+        markStartupStage("replacements:done", String(replacements.length));
+        for (const [index, replacement] of replacements.entries()) {
+          const warmAnswer = (warm.uploads?.length ?? 0) > 0;
+          // Always try at least one re-upload. After that, only an existing
+          // SoundCloud answer can end the sweep early: when the other catalog
+          // found nothing, giving up here would turn a slow but playable
+          // track into a failure.
+          if (
+            index > 0 &&
+            warmAnswer &&
+            firstRefusalAt > 0 &&
+            Date.now() - firstRefusalAt > REFUSAL_REPLACEMENT_BUDGET_MS
+          ) {
+            markStartupStage("replacements:budget_spent");
+            break;
+          }
           log(
             "yellow",
             "playback",
@@ -322,6 +382,7 @@ async function resolveYoutubeVideoWithStandIn(
           }
         }
       }
+      markStartupStage("soundcloud:await");
       const soundCloud = await playSoundCloudUploads(
         track,
         await findSoundCloud(),
@@ -329,10 +390,10 @@ async function resolveYoutubeVideoWithStandIn(
       );
       if (soundCloud) return soundCloud;
       throw error;
-    } finally {
-      signal?.removeEventListener("abort", forwardAbort);
-      soundCloudController.abort();
     }
+  } finally {
+    signal?.removeEventListener("abort", forwardAbort);
+    soundCloudController.abort();
   }
 }
 
@@ -352,11 +413,14 @@ async function resolveYoutubeTrack(
       `album row ${rowVideoId} is a ${track.audioVariant}, playing the song ${songId}`,
     );
   const videoId = songId ?? rowVideoId;
+  markStartupStage("r2:lookup", videoId);
   const liner = await resolveLinerStream(videoId, signal);
   if (liner) {
+    markStartupStage("r2:resolved");
     log("cyan", "playback", `resolved liner audio (r2) for "${track.title}"`);
     return fromLinerStream(liner, track);
   }
+  markStartupStage("r2:fallthrough");
   return resolveYoutubeVideoWithStandIn(track, videoId, progressive, signal);
 }
 
@@ -375,6 +439,10 @@ export async function resolvePlaybackStream(
   options: ResolveStreamOptions = {},
 ): Promise<PlaybackStream> {
   const remembers = options.recordFailure !== false;
+  // One run per foreground load. A speculative preload resolves through the
+  // same providers, so it suspends recording instead of opening a run.
+  if (remembers) beginStartupRun(track.id);
+  else suspendStartupTrace();
   if (remembers) {
     const failed = rememberedFailure(track.id);
     if (failed) {
@@ -383,6 +451,7 @@ export async function resolvePlaybackStream(
         "playback",
         `"${track.title}" failed moments ago, not walking the chain again: ${failed.message}`,
       );
+      finishStartupRun("memoized_failure");
       throw failed;
     }
   }
@@ -392,11 +461,18 @@ export async function resolvePlaybackStream(
     );
     recentFailures.delete(track.id);
     rememberStreamOrigin(track.id, stream);
+    markStartupStage("resolve:stream", stream.source);
     return stream;
   } catch (error) {
-    if (remembers && !isAbortError(error, signal))
-      rememberFailure(track.id, error);
+    // A skip is not a failure: recording it as one pollutes both the failure
+    // memo and the startup trace with a run that ended mid-resolve. Only the
+    // caller's own signal counts; a provider-internal AbortError is a failure.
+    const aborted = Boolean(signal?.aborted);
+    if (remembers && !aborted) rememberFailure(track.id, error);
+    if (remembers) finishStartupRun(aborted ? "aborted" : "resolution_failed");
     throw error;
+  } finally {
+    if (!remembers) resumeStartupTrace();
   }
 }
 

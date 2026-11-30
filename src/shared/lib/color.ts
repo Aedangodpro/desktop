@@ -6,6 +6,55 @@ export interface DominantDarkColor {
   rgba: (alpha: number) => string;
 }
 
+export interface HslColor {
+  /** 0–1, wrapping */
+  hue: number;
+  /** 0–1 */
+  saturation: number;
+  /** 0–1 */
+  lightness: number;
+}
+
+const HSL_PATTERN = /^hsla?\(\s*(-?[\d.]+)\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%/;
+
+/** Read back the `hsl()` strings the palette helpers emit. */
+export function parseHslColor(value: string): HslColor | null {
+  const match = HSL_PATTERN.exec(value.trim());
+  if (!match) return null;
+  const hue = Number(match[1]) / 360;
+  return {
+    hue: ((hue % 1) + 1) % 1,
+    saturation: Number(match[2]) / 100,
+    lightness: Number(match[3]) / 100,
+  };
+}
+
+function channelToLinear(channel: number): number {
+  const value = channel / 255;
+  return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+}
+
+/** WCAG relative luminance of an sRGB colour. */
+export function relativeLuminance(r: number, g: number, b: number): number {
+  return (
+    0.2126 * channelToLinear(r) +
+    0.7152 * channelToLinear(g) +
+    0.0722 * channelToLinear(b)
+  );
+}
+
+/** WCAG contrast ratio (1–21) between two sRGB colours. */
+export function contrastRatio(
+  a: readonly [number, number, number],
+  b: readonly [number, number, number],
+): number {
+  const luminanceA = relativeLuminance(a[0], a[1], a[2]);
+  const luminanceB = relativeLuminance(b[0], b[1], b[2]);
+  const lighter = Math.max(luminanceA, luminanceB);
+  const darker = Math.min(luminanceA, luminanceB);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
 export function rgbToHsl(
   r: number,
   g: number,

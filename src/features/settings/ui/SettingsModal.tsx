@@ -236,6 +236,16 @@ const SETTING_ITEMS: { tabId: TabId; titleKey: string; descKey?: string }[] = [
     titleKey: "settings.wallpaper.title",
     descKey: "settings.wallpaper.description",
   },
+  {
+    tabId: "Appearance",
+    titleKey: "settings.wallpaper.blur_title",
+    descKey: "settings.wallpaper.blur_description",
+  },
+  {
+    tabId: "Appearance",
+    titleKey: "settings.album_theme.title",
+    descKey: "settings.album_theme.description",
+  },
 
   // Storage
   {

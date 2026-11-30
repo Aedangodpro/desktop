@@ -24,6 +24,7 @@ const ArtistPage = lazy(() => import("@/features/artist/ui/ArtistPage"));
 const CollectionPage = lazy(
   () => import("@/features/collection/ui/CollectionPage"),
 );
+const WavePage = lazy(() => import("@/features/wave/ui/WavePage"));
 import { FullscreenRouteContext } from "@/features/navigation/fullscreenRouteContext";
 import KeepAlivePage from "./KeepAlivePage";
 import { useOfflineModeStore } from "@/features/connectivity";
@@ -97,6 +98,7 @@ export function AppRoutes() {
               <Route path="/library/saved" element={<SavedLikesPage />} />
               <Route path="/artist" element={<ArtistPage />} />
               <Route path="/collection" element={<CollectionPage />} />
+              <Route path="/wave" element={<WavePage />} />
               <Route path="/settings" element={<Navigate to="/" replace />} />
               <Route path={PLAYER_PATH} element={null} />
               <Route path="*" element={<Navigate to="/" replace />} />

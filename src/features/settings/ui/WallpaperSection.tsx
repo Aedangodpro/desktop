@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { AddLine, CheckLine, CloseLine } from "@mingcute/react";
 import { useTranslation } from "@/languages";
 import { cn } from "@/shared/lib/utils";
-import { SettingBlock, SettingSection } from "./controls";
+import { ToggleSwitch } from "@/shared/ui";
+import { SettingBlock, SettingRow, SettingSection } from "./controls";
 import { useIsDarkTheme } from "../store/customizationStore";
 import { ensureWallpaperPalette } from "../wallpapers/wallpaperPalettes";
 import type { WallpaperPalette } from "../wallpapers/wallpaperPalette";
@@ -105,6 +106,8 @@ export function WallpaperSection({ searchQuery }: { searchQuery?: string }) {
   const clearCustomWallpaper = useWallpaperStore(
     (state) => state.clearCustomWallpaper,
   );
+  const blurWallpaper = useWallpaperStore((state) => state.blurWallpaper);
+  const setBlurWallpaper = useWallpaperStore((state) => state.setBlurWallpaper);
   const customPalette = useWallpaperStore(
     (state) => state.palettes[CUSTOM_WALLPAPER_ID]?.[isDark ? "dark" : "light"],
   );
@@ -313,6 +316,22 @@ export function WallpaperSection({ searchQuery }: { searchQuery?: string }) {
           onChange={handleInputChange}
         />
       </SettingBlock>
+
+      <SettingRow
+        title={t("settings.wallpaper.blur_title")}
+        description={t("settings.wallpaper.blur_description")}
+        titleKey="settings.wallpaper.blur_title"
+        descKey="settings.wallpaper.blur_description"
+        searchQuery={searchQuery}
+        control={
+          <ToggleSwitch
+            checked={blurWallpaper}
+            onChange={setBlurWallpaper}
+            ariaLabel={t("settings.wallpaper.blur_title")}
+            disabled={!selectedId}
+          />
+        }
+      />
     </SettingSection>
   );
 }

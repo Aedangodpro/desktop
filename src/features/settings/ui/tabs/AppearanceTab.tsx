@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useTranslation, LOCALE_OPTIONS } from "@/languages";
-import { useFpsOverlayStore } from "@/features/player";
+import { useFpsOverlayStore, useVisualModeStore } from "@/features/player";
 import { MenuSelect, ToggleSwitch } from "@/shared/ui";
 import { SettingRow, SettingSection } from "../controls";
 import { WallpaperSection } from "../WallpaperSection";
@@ -10,6 +10,8 @@ export function AppearanceTab({ searchQuery }: { searchQuery?: string }) {
   const [mounted, setMounted] = useState(false);
   const fpsOverlay = useFpsOverlayStore((state) => state.enabled);
   const setFpsOverlay = useFpsOverlayStore((state) => state.setEnabled);
+  const albumTheme = useVisualModeStore((state) => state.albumTheme);
+  const setAlbumTheme = useVisualModeStore((state) => state.setAlbumTheme);
 
   useEffect(() => {
     setMounted(true);
@@ -51,6 +53,25 @@ export function AppearanceTab({ searchQuery }: { searchQuery?: string }) {
                 checked={fpsOverlay}
                 onChange={setFpsOverlay}
                 ariaLabel={t("settings.fps_overlay.title")}
+              />
+            ) : (
+              <span />
+            )
+          }
+        />
+
+        <SettingRow
+          title={t("settings.album_theme.title")}
+          description={t("settings.album_theme.description")}
+          titleKey="settings.album_theme.title"
+          descKey="settings.album_theme.description"
+          searchQuery={searchQuery}
+          control={
+            mounted ? (
+              <ToggleSwitch
+                checked={albumTheme}
+                onChange={setAlbumTheme}
+                ariaLabel={t("settings.album_theme.title")}
               />
             ) : (
               <span />

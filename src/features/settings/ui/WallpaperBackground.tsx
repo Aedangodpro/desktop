@@ -9,6 +9,7 @@ import { useWallpaperStore } from "../wallpapers/wallpaperStore";
 export default function WallpaperBackground() {
   const selectedId = useWallpaperStore((state) => state.selectedId);
   const custom = useWallpaperStore((state) => state.custom);
+  const blurWallpaper = useWallpaperStore((state) => state.blurWallpaper);
   const src =
     findWallpaper(selectedId)?.src ??
     (selectedId === CUSTOM_WALLPAPER_ID ? custom?.dataUrl : undefined);
@@ -25,10 +26,11 @@ export default function WallpaperBackground() {
         draggable={false}
         decoding="async"
         className="absolute inset-0 h-full w-full select-none object-cover"
-        style={{
-          filter: "blur(22px) saturate(125%)",
-          transform: "scale(1.12)",
-        }}
+        style={
+          blurWallpaper
+            ? { filter: "blur(22px) saturate(125%)", transform: "scale(1.12)" }
+            : undefined
+        }
       />
       <div
         className="absolute inset-0"

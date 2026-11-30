@@ -190,11 +190,14 @@ export const TimelineSlider = memo(function TimelineSlider({
           className={`relative w-full rounded-full overflow-hidden origin-center ${baseTrackHeights} ${trackClassName}`}
         >
           <div
-            className={`absolute inset-0 rounded-full transition-transform ease-out ${
-              isDragging ? "duration-0" : "duration-100"
-            } ${fillClassName || "bg-accent-primary"}`}
+            className={`absolute inset-0 rounded-full ${fillClassName || "bg-accent-primary"}`}
             style={{
               transform: `translateX(${percentage - 100}%)`,
+              // the fill can be a palette colour that changes with the track;
+              // transform keeps its scrub feel, the colour blends on its own
+              transition: `transform ${
+                isDragging ? 0 : 100
+              }ms ease-out, background-color 700ms ease-out`,
               ...(fillColor ? { backgroundColor: fillColor } : {}),
             }}
           />

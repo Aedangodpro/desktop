@@ -24,8 +24,21 @@ import { CanvasLyricsView } from "./CanvasLyricsView";
 import { useTranslation } from "@/languages";
 import { useSettledLyricsLayout } from "../hooks/useSettledLyricsLayout";
 import { useAdaptiveVisuals } from "../hooks/useAdaptiveVisuals";
+import { useAlbumPalette } from "../hooks/useAlbumPalette";
+import { albumPaletteTokens } from "../lib/albumPalette";
 
 const KAWARP_FADE_IN_MS = 600;
+
+/**
+ * Colour laid over the top and bottom of the lyrics. It is a plain background
+ * with a static mask — no backdrop-filter, no animation — so it costs a paint
+ * when the palette changes and nothing per frame while the song plays.
+ */
+const lyricsFog =
+  "pointer-events-none absolute inset-x-0 z-10 transition-colors duration-700 ease-out";
+const lyricsFogStyle = {
+  backgroundColor: "var(--album-fog, transparent)",
+} as const;
 
 export interface FullscreenPlayerProps {
   effectsReady?: boolean;
@@ -43,6 +56,9 @@ export function FullscreenPlayer({
   );
   const coverUrl = currentTrack?.coverUrl;
   const kawarpSrc = useCoverSrc(coverUrl);
+  // Album colours live on the player root, so the wallpaper tokens on
+  // <html> keep owning the rest of the app.
+  const albumTokens = albumPaletteTokens(useAlbumPalette(coverUrl));
 
   useEffect(() => {
     if (!currentTrack) {
@@ -106,6 +122,7 @@ export function FullscreenPlayer({
   return (
     <div
       data-theme="dark"
+      style={albumTokens}
       className="dark relative h-full w-full overflow-hidden bg-black text-white"
     >
       <div className="absolute inset-0 overflow-hidden">
@@ -137,7 +154,13 @@ export function FullscreenPlayer({
         <AmbientLayer trackId={currentTrackId} />
       </div>
 
-      <div className="absolute inset-0 z-[1] bg-black/40" />
+      {/* Bright covers need a stronger veil than the old fixed 40% before the
+          white lyrics reach 4.5:1; the palette sets it per cover. */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 z-[1] transition-colors duration-700 ease-out"
+        style={{ backgroundColor: "var(--album-veil, rgba(0, 0, 0, 0.4))" }}
+      />
 
       <FullscreenFrameGlass />
 
@@ -175,6 +198,26 @@ export function FullscreenPlayer({
                 </motion.div>
               )}
             </AnimatePresence>
+            {hasLyrics ? (
+              <>
+                <div
+                  aria-hidden
+                  className={cn(
+                    lyricsFog,
+                    "top-0 h-[148px] [mask-image:linear-gradient(to_bottom,black,transparent)]",
+                  )}
+                  style={lyricsFogStyle}
+                />
+                <div
+                  aria-hidden
+                  className={cn(
+                    lyricsFog,
+                    "bottom-0 h-[120px] [mask-image:linear-gradient(to_top,black,transparent)]",
+                  )}
+                  style={lyricsFogStyle}
+                />
+              </>
+            ) : null}
           </div>
         </div>
       </div>

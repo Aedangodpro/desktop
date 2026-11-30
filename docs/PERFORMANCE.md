@@ -159,6 +159,29 @@ a switched-off "use hardware acceleration" setting both do it. `isSoftwareGpu()`
 `balanced`, because the warp, the ambient canvas and the lyrics are all their
 CPU's problem in that state.
 
+## Album colours in the player
+
+The fullscreen player tints its progress fill, play glyph, cover shadow and the
+lyrics edge from the current cover. It is the cheapest kind of effect: colour
+values that change when the track does, with no new animated surface.
+
+- Sampling reuses the wallpaper pipeline (`paletteFromPixels`) on a 40×40
+  thumbnail, then re-tunes lightness for the player's fixed dark surface.
+  Measured here: **0.21 ms per sample** (1,600 px, 500 runs, jsdom/Node — the
+  canvas draw is not in that number because this VM has no rasteriser). It runs
+  once per cover, not per frame.
+- The image is the one the player already decoded for the cover
+  (`loadCoverElement`), so the feature adds no request and no decode, and
+  concurrent callers share a single extraction.
+- Palettes are cached by cover URL in a 60-entry LRU, which covers album runs
+  and the preloaded previous/next tracks.
+- The paint cost is three `background-color` transitions, one `box-shadow`
+  transition and two statically masked colour bands over the lyrics. None is a
+  `backdrop-filter` or a rAF loop, and none grows with the monitor.
+- `--album-*` tokens are written on the player root only. The wallpaper keeps
+  `--accent-primary` on `<html>`, and the player's styles fall back to it when
+  the setting is off.
+
 ## Dialog input latency
 
 Dialogs were the slowest interaction in the app. On the production web build at
@@ -209,6 +232,90 @@ loops), so the canvas is not what a fast machine is waiting on. Headless
 Chromium does not rasterise or composite the page, so paint and GPU cost still
 cannot be measured here; that is exactly why the fix above targets the one
 category that is known to be expensive per frame regardless of GPU speed.
+
+## Playback startup instrumentation
+
+Startup is provider resolution, not render. The clean guest SoundCloud runs
+measured 1.17 s, 1.35 s, 1.38 s and 1.88 s click-to-playing, with 96–98% of the
+wait before the audio element had a source; the click handler, metadata and
+artwork were all in the low-millisecond range. That means the useful
+distinctions are *which provider stage* and *which fallback branch*, and both
+used to be spread across five modules with no shared clock.
+
+`src/shared/media/playbackStartupTrace.ts` records those stages against one
+origin for a foreground load. It is a no-op in a production bundle and a
+speculative preload suspends it, so its stages cannot pollute the run:
+
+```text
+resolve:start → r2:lookup → r2:start/token/response (or r2:known_miss/r2:skipped)
+  → youtube:profile ×N → youtube:first_refusal → soundcloud:hedge_start
+  → youtube:all_refused → soundcloud:search_start/search_done
+  → soundcloud:lookup/media_url → hls:start/complete
+  → resolve:stream → audio:src → audio:metadata → audio:playing
+```
+
+It prints one line when a run ends. In a dev build the same data and two
+probes are on `window`:
+
+```js
+__webportPlayback.print();          // recent runs, one line each
+await __webportPlayback.r2Probe("dQw4w9WgXcQ"); // signed-in R2 stages
+__webportPlayback.soundcloudCache();// resolution-cache occupancy
+```
+
+`r2Probe` is the measurement the signed-in path needed: it reports token time,
+presign request time, status/code, and the first byte of the presigned object
+(through `/__media` on web, the raw url on desktop). It bypasses the backoff
+pause so an earlier failure does not hide the current state, and it never
+changes the pause itself. It exists only in a dev build, so run
+`pnpm dev` signed in, against a production-like API, and capture it before
+treating any R2 number as a baseline.
+
+### Refusal hedge
+
+The other catalog now starts on the first definitive refusal
+(`youtube:first_refusal`) rather than after the whole YouTube sweep: a 403 on a
+stream URL, or a bot-check/sign-in playability response. A video-specific
+refusal ("Video unavailable", an age prompt) is not in that class, because a
+re-upload may still play it. The sweep still owns the result: a profile, a
+curated stand-in, or an accepted re-upload returns YouTube and aborts the
+SoundCloud search. When every client refused (`youtube:all_refused`), the
+re-upload sweep is skipped as before. On a partial refusal, the two replacement
+searches (curated catalog + alternate uploads) run in parallel; at least one
+re-upload is always probed, and the rest stop after **3.5 s** from the first
+refusal only once the other catalog has actually produced a candidate. A lookup
+that found nothing never cuts the sweep short. Without a definitive refusal
+nothing is started early, so a healthy YouTube path pays nothing.
+
+The old trace could not attribute its 10.4 s selection; this run's trace names
+the branch directly. Measure n≥5 refused tracks before quoting a saving.
+
+### SoundCloud resolution cache
+
+`resolveSoundCloudStream` now caches the track lookup (metadata plus transcoding
+list, 5 min) and the signed media URL (never longer than the URL's own expiry,
+with 30 s of headroom, capped at 4 min). The first play is unchanged; a repeat
+resolution removes both relayed API calls (measured at 903 ms + 472 ms in one
+probe, 0 ms from cache). A failure while using cached metadata invalidates both
+that track and its signed urls, then re-resolves once before the track is
+called unplayable. The HLS
+download is **not** cached — the audio cache remains the layer for played bytes.
+
+### Known R2 misses
+
+An uncached video used to pay the Liner presign on every play, even after a
+`PLAYBACK_NOT_FOUND`. `resolveLinerStream` now remembers that answer for 10
+minutes (bounded map) and records `r2:known_miss` instead of `r2:start`; a
+successful presign clears it, other failures are not remembered, and a
+signed-out session skips it. The first uncached play is unchanged. This is what
+the reported ~0.8 s desktop start is made of: the presign is on the critical
+path before YouTube. Use `__webportPlayback.print()` signed in to see whether
+`r2:response=404` or `youtube:*` owns the wait.
+
+Still unmeasured here: a signed-in presign and R2 object fetch, real YouTube
+success on a non-refused address, and compositor FPS. `r2Probe` exists so the
+first of those can be answered from the listener's own signed-in app instead of
+being estimated.
 
 ## Still unmeasured here
 

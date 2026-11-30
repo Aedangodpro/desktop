@@ -3,7 +3,10 @@ import {
   rememberSoundCloudClientId,
   resetSoundCloudClientIdCache,
 } from "./soundcloudClientId";
-import { resolveSoundCloudStream } from "./soundcloudStream";
+import {
+  clearSoundCloudResolutionCache,
+  resolveSoundCloudStream,
+} from "./soundcloudStream";
 
 type Route = (url: URL) => Response | undefined;
 
@@ -61,6 +64,7 @@ function installFetch(routes: Route[]) {
 beforeEach(() => {
   resetSoundCloudClientIdCache();
   rememberSoundCloudClientId(STALE_ID);
+  clearSoundCloudResolutionCache();
 });
 
 afterEach(() => {
@@ -122,6 +126,38 @@ describe("resolveSoundCloudStream", () => {
       .filter((url) => url.includes("/tracks/7"));
     expect(lookups).toHaveLength(2);
     expect(lookups[1]).toContain(`client_id=${FRESH_ID}`);
+  });
+
+  it("serves a repeat resolution from memory without another provider request", async () => {
+    const fetchSpy = installFetch([
+      (url) =>
+        url.pathname === "/tracks/7"
+          ? json(
+              trackBody([
+                {
+                  preset: "mp3_1_0",
+                  protocol: "progressive",
+                  mime: "audio/mpeg",
+                },
+              ]),
+            )
+          : undefined,
+      (url) =>
+        url.pathname.endsWith("/progressive")
+          ? json({ url: SIGNED_MP3 })
+          : undefined,
+    ]);
+
+    const first = await resolveSoundCloudStream("sc:7");
+    const requestsAfterFirst = fetchSpy.mock.calls.length;
+    const second = await resolveSoundCloudStream("sc:7");
+
+    expect(second).toEqual(first);
+    expect(fetchSpy.mock.calls.length).toBe(requestsAfterFirst);
+
+    clearSoundCloudResolutionCache();
+    await resolveSoundCloudStream("sc:7");
+    expect(fetchSpy.mock.calls.length).toBeGreaterThan(requestsAfterFirst);
   });
 
   it("joins the hls init segment and media segments in order into one blob", async () => {

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { neutralWallpaperPalette, paletteFromPixels } from "./wallpaperPalette";
+import { contrastRatio, hslToRgb } from "@/shared/lib/color";
+import {
+  neutralWallpaperPalette,
+  paletteFromPixels,
+  textColorForAccent,
+} from "./wallpaperPalette";
 
 function solidPixels(
   colour: [number, number, number],
@@ -58,6 +63,34 @@ describe("paletteFromPixels", () => {
     expect(paletteFromPixels(new Uint8ClampedArray(64), true)).toEqual(
       neutralWallpaperPalette(true),
     );
+  });
+
+  it("derives a readable label colour from the accent", () => {
+    const contrast = (accent: string) => {
+      const [hue, saturation, lightness] = parseHsl(accent);
+      const rgb = hslToRgb(hue / 360, saturation / 100, lightness / 100);
+      const label = textColorForAccent(accent);
+      expect(label).not.toBeNull();
+      const labelRgb: [number, number, number] =
+        label === "#ffffff" ? [255, 255, 255] : [0, 0, 0];
+      return contrastRatio(rgb, labelRgb);
+    };
+
+    const gold = paletteFromPixels(solidPixels([250, 210, 80], 120), true);
+    const blue = paletteFromPixels(solidPixels([60, 90, 230], 120), false);
+    const palettes = [
+      gold,
+      blue,
+      neutralWallpaperPalette(true),
+      neutralWallpaperPalette(false),
+    ];
+
+    for (const palette of palettes) {
+      expect(contrast(palette.accent)).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(textColorForAccent(gold.accent)).toBe("#000000");
+    expect(textColorForAccent(blue.accent)).toBe("#ffffff");
+    expect(textColorForAccent("not-a-colour")).toBeNull();
   });
 
   it("is deterministic for the same pixels", () => {

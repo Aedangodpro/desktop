@@ -211,9 +211,10 @@ describe("resolvePlaybackStream for album rows that are not the song", () => {
       audioVariant: "music-video",
     });
 
-    expect(mocks.resolveDirectAudioStream).toHaveBeenCalledWith("Fb3j_yuFh1s", {
-      signal: undefined,
-    });
+    expect(mocks.resolveDirectAudioStream).toHaveBeenCalledWith(
+      "Fb3j_yuFh1s",
+      expect.objectContaining({ signal: undefined }),
+    );
   });
 
   it("keeps the album row when nothing matches exactly", async () => {
@@ -232,9 +233,10 @@ describe("resolvePlaybackStream for album rows that are not the song", () => {
       audioVariant: "premium-only",
     });
 
-    expect(mocks.resolveDirectAudioStream).toHaveBeenCalledWith("jvDZEoEdjzo", {
-      signal: undefined,
-    });
+    expect(mocks.resolveDirectAudioStream).toHaveBeenCalledWith(
+      "jvDZEoEdjzo",
+      expect.objectContaining({ signal: undefined }),
+    );
   });
 
   it("never searches for tracks that are already the song", async () => {

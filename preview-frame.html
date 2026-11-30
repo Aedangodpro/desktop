@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en" class="antialiased">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>Liner shell preview</title>
+    <style>
+      html,
+      body,
+      #root {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+      }
+
+      html {
+        background: #08090b;
+      }
+    </style>
+    <script>
+      // Render the signed-out shell even when the same origin has a session:
+      // the preview must not swap its demo library for the account's.
+      window.__linerPreview = true;
+
+      // Paint the shell colour before the module graph loads, so an iframe or
+      // a direct open never flashes white.
+      if (
+        new URLSearchParams(window.location.search).get("theme") === "light"
+      ) {
+        document.documentElement.style.background = "#f2f2f4";
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/preview/frame.tsx"></script>
+  </body>
+</html>

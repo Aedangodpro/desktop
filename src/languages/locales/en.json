@@ -49,9 +49,15 @@
     },
     "sidebar": {
       "home": "Home",
+      "wave": "My Wave",
       "search": "Search",
       "library": "Library",
-      "settings": "Settings"
+      "settings": "Settings",
+      "your_library": "Your Library",
+      "liked_songs": "Liked Songs",
+      "new_playlist": "New playlist",
+      "collapse": "Collapse sidebar",
+      "expand": "Expand sidebar"
     },
     "minimize": "Minimize",
     "exitFullscreen": "Exit fullscreen",
@@ -196,6 +202,36 @@
     "env_skip": "Skip",
     "songs_one": "{count} song"
   },
+  "wave": {
+    "eyebrow": "My Wave",
+    "current_seed": "Seeded from what is playing",
+    "library_seed": "Seeded from your library",
+    "station_seed": "This wave's seed",
+    "idle_title": "A station around this track",
+    "description": "Endless picks that follow this seed, then drift through what you like. Skipping, repeat and the queue all keep working after you leave this page.",
+    "start": "Start My Wave",
+    "restart": "Start a new wave",
+    "starting": "Building your wave…",
+    "starting_body": "Finding tracks that fit this seed.",
+    "ready": "Your wave is playing",
+    "ready_starting": "Starting your wave…",
+    "ready_paused": "Your wave is ready",
+    "ready_body": "{count} tracks queued, and more arrive before the queue runs out.",
+    "ready_body_one": "{count} track queued, and more arrive before the queue runs out.",
+    "open_player": "Open player",
+    "queue": "Up next",
+    "error_title": "Couldn't build your wave",
+    "error_body": "The picks did not come back. Try again.",
+    "error_playing": "The seed is queued, but no extra picks came back. Try again.",
+    "error_details": "Details",
+    "retry": "Try again",
+    "empty_title": "Nothing to seed yet",
+    "empty_body": "Play a track or like something from the catalog, then come back for a wave.",
+    "local_title": "This one lives on your device",
+    "local_body": "My Wave builds from catalog tracks. Play something from Home or like a catalog track, then come back.",
+    "browse": "Browse home",
+    "library": "Open library"
+  },
   "home": {
     "speedDial": "Speed dial",
     "goodMorning": "Good morning",
@@ -213,7 +249,14 @@
     "popularPlaylists": "Popular Playlists",
     "dailyMixes": "Your Mixes",
     "dailyMixesSubtitle": "Fresh playlists curated around your favorite artists and genres",
-    "load_failed": "Couldn't load your home feed"
+    "load_failed": "Couldn't load your home feed",
+    "continueListening": "Continue listening",
+    "startHere": "Start here",
+    "play": "Play",
+    "resume": "Resume",
+    "pause": "Pause",
+    "more": "More",
+    "showLess": "Show less"
   },
   "library": {
     "title": "Library",
@@ -832,10 +875,16 @@
       "reading": "Reading image…",
       "replace": "Replace image",
       "remove": "Remove image",
+      "blur_title": "Blur wallpaper",
+      "blur_description": "Soften the wallpaper behind the app. Turn this on for a soft, out-of-focus backdrop.",
       "error_type": "That file isn’t an image. Pick a JPG, PNG, WebP, or GIF.",
       "error_size": "That image is too large. Try one under 25 MB.",
       "error_storage": "Not enough local storage to save that image. Remove some app data and try again.",
       "error_failed": "Couldn’t read that image. Try a different file."
+    },
+    "album_theme": {
+      "title": "Album colours",
+      "description": "Tint the player's progress bar, play button, cover glow and lyrics edge with colours taken from the current cover."
     },
     "autoplay_similar": {
       "title": "Autoplay similar tracks",

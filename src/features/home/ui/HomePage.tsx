@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import PopularTracksSection from "./PopularTracksSection";
+import { HomeHero } from "./HomeHero";
 import DailyMixesSection from "./DailyMixesSection";
 import HomePageSkeleton, { MixesSectionSkeleton } from "./HomePageSkeleton";
 import { usePopularTracksAllTime } from "../hooks/usePopularTracks";
@@ -74,6 +75,9 @@ function HomeFeed({ onRetry }: { onRetry: () => void }) {
     !popularTracksAllTime?.length &&
     mostSaved.length === 0;
   const [skeletonExited, setSkeletonExited] = useState(() => !isDataLoading);
+  // The secondary rows stay one click away instead of filling the first
+  // screen with six equal-weight sections.
+  const [moreOpen, setMoreOpen] = useState(false);
 
   useEffect(() => {
     if ((isReady || hasAnyData) && !skeletonExited) {
@@ -107,6 +111,8 @@ function HomeFeed({ onRetry }: { onRetry: () => void }) {
 
         {hasAnyData && (
           <div className="col-start-1 row-start-1 w-full pb-[16px]">
+            <HomeHero fallback={popularAlbums[0] ?? null} />
+
             {mixesLoading ? (
               <MixesSectionSkeleton />
             ) : (
@@ -114,7 +120,7 @@ function HomeFeed({ onRetry }: { onRetry: () => void }) {
                 <div style={{ animation: "page-enter 200ms ease-out" }}>
                   <DailyMixesSection
                     mixes={dailyMixes}
-                    headingMarginTop="mt-0"
+                    headingMarginTop="mt-[22px]"
                     accentCoverUrl={homeBackdrop.cover}
                   />
                 </div>
@@ -141,32 +147,50 @@ function HomeFeed({ onRetry }: { onRetry: () => void }) {
               />
             )}
 
-            {popularTracksAllTime && popularTracksAllTime.length > 0 && (
-              <PopularTracksSection
-                title={t("home.mostListened")}
-                icon={<TrophyFill />}
-                items={popularTracksAllTime}
-                headingMarginTop="mt-[26px]"
-              />
+            {moreOpen && (
+              <>
+                {popularTracksAllTime && popularTracksAllTime.length > 0 && (
+                  <PopularTracksSection
+                    title={t("home.mostListened")}
+                    icon={<TrophyFill />}
+                    items={popularTracksAllTime}
+                    headingMarginTop="mt-[26px]"
+                  />
+                )}
+
+                {popularAlbums.length > 0 && (
+                  <PopularTracksSection
+                    title={t("home.popularAlbums")}
+                    icon={<AlbumFill />}
+                    items={popularAlbums}
+                    headingMarginTop="mt-[26px]"
+                  />
+                )}
+
+                {mostSaved.length > 0 && (
+                  <PopularTracksSection
+                    title={t("home.mostSaved")}
+                    icon={<BookmarkFill />}
+                    items={mostSaved}
+                    headingMarginTop="mt-[26px]"
+                  />
+                )}
+              </>
             )}
 
-            {popularAlbums.length > 0 && (
-              <PopularTracksSection
-                title={t("home.popularAlbums")}
-                icon={<AlbumFill />}
-                items={popularAlbums}
-                headingMarginTop="mt-[26px]"
-              />
-            )}
-
-            {mostSaved.length > 0 && (
-              <PopularTracksSection
-                title={t("home.mostSaved")}
-                icon={<BookmarkFill />}
-                items={mostSaved}
-                headingMarginTop="mt-[26px]"
-              />
-            )}
+            {(popularTracksAllTime?.length ?? 0) > 0 ||
+            popularAlbums.length > 0 ||
+            mostSaved.length > 0 ? (
+              <div className="px-3 pt-[18px]">
+                <Button
+                  variant="secondary"
+                  onClick={() => setMoreOpen((open) => !open)}
+                  className="!h-[32px] !rounded-full !border-0 px-[14px]"
+                >
+                  {moreOpen ? t("home.showLess") : t("home.more")}
+                </Button>
+              </div>
+            ) : null}
           </div>
         )}
 

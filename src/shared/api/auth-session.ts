@@ -106,7 +106,20 @@ function loadFromMain(bridge: MainAuthBridge): AuthTokens | null {
   return stored;
 }
 
+/**
+ * The shell preview renders the signed-out app on purpose: its demo library
+ * must not be replaced by the account library of whoever is signed in on the
+ * same origin. The flag is set by preview-frame.html before this module loads.
+ */
+function isPreviewRuntime(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    Boolean((window as unknown as { __linerPreview?: boolean }).__linerPreview)
+  );
+}
+
 export function getAuthSession(): AuthTokens | null {
+  if (isPreviewRuntime()) return null;
   if (session) return session;
   const bridge = mainBridge();
   if (bridge) {

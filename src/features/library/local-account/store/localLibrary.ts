@@ -49,6 +49,17 @@ export const LOCAL_LIBRARY_KEY = "liner_local_library_v1";
 
 const listeners = new Set<() => void>();
 let cache: LocalLibrary | null = null;
+let storageKey = LOCAL_LIBRARY_KEY;
+
+/**
+ * Point the on-device library at another key. The shell preview uses this to
+ * keep its demo playlists out of the listener's real library; everything else
+ * keeps the default key.
+ */
+export function setLocalLibraryStorageKey(key: string): void {
+  storageKey = key;
+  cache = null;
+}
 
 export function emptyLibrary(): LocalLibrary {
   return { playlists: [], liked: [] };
@@ -157,7 +168,7 @@ export function readLocalLibrary(): LocalLibrary {
     return cache;
   }
   try {
-    cache = sanitize(JSON.parse(store.getItem(LOCAL_LIBRARY_KEY) ?? "null"));
+    cache = sanitize(JSON.parse(store.getItem(storageKey) ?? "null"));
   } catch {
     cache = emptyLibrary();
   }
@@ -168,7 +179,7 @@ export function writeLocalLibrary(next: LocalLibrary): void {
   const clean = sanitize(next);
   cache = clean;
   try {
-    storage()?.setItem(LOCAL_LIBRARY_KEY, JSON.stringify(clean));
+    storage()?.setItem(storageKey, JSON.stringify(clean));
   } catch {}
   listeners.forEach((listener) => listener());
 }

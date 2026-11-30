@@ -98,6 +98,108 @@ afterEach(() => {
   resetPlaybackFailureMemo();
 });
 
+describe("the soundcloud hedge after a youtube refusal", () => {
+  it("starts the other catalog on the first refusal and skips the sweep when every client refused", async () => {
+    let refusalSignal: (() => void) | undefined;
+    mocks.resolveDirectAudioStream.mockImplementation(
+      async (
+        _videoId: string,
+        options: { onFirstRefusal?: () => void } = {},
+      ) => {
+        refusalSignal = options.onFirstRefusal;
+        // A refusal arrives mid-sweep; the sweep itself still ends refused.
+        refusalSignal?.();
+        throw new Error(
+          `${STREAMS_REFUSED_MESSAGE} (VISIONOS: 403; IOS: 403; ANDROID_VR: 403)`,
+        );
+      },
+    );
+    mocks.searchSoundCloudTracks.mockResolvedValue([
+      soundCloudHit("1099", "Blinding Lights", 200_000, "The Weeknd"),
+    ]);
+    mocks.resolveSoundCloudStream.mockResolvedValue({
+      url: "https://cf-media.sndcdn.com/a.mp3",
+      mimeType: "audio/mpeg",
+      codec: "mp3",
+      bitrate: 128_000,
+      expiresAt: "2030-01-01T00:00:00.000Z",
+    });
+
+    const stream = await resolvePlaybackStream(track("dQw4w9WgXcQ"));
+
+    expect(refusalSignal).toBeTypeOf("function");
+    expect(mocks.searchSoundCloudTracks).toHaveBeenCalled();
+    // every profile refused, so the YouTube re-upload sweep is skipped
+    expect(mocks.searchRaw).not.toHaveBeenCalled();
+    expect(stream).toMatchObject({
+      source: "soundcloud",
+      url: "https://cf-media.sndcdn.com/a.mp3",
+    });
+  });
+
+  it("keeps probing re-uploads when the other catalog found nothing", async () => {
+    // Every clock read jumps 10 s, so the 3.5 s budget is long spent by the
+    // time the second re-upload is reached.
+    let clock = 0;
+    vi.spyOn(Date, "now").mockImplementation(() => (clock += 10_000));
+    mocks.resolveDirectAudioStream.mockImplementation(
+      async (
+        videoId: string,
+        options: { onFirstRefusal?: () => void } = {},
+      ) => {
+        if (videoId === "dQw4w9WgXcQ") {
+          options.onFirstRefusal?.();
+          throw new Error(
+            "Direct audio resolution failed (VISIONOS: network down; IOS: 403; ANDROID_VR: 403).",
+          );
+        }
+        if (videoId === "ALT00000001") throw new Error("replacement refused");
+        return directStream;
+      },
+    );
+    mocks.searchRaw.mockResolvedValue([
+      searchTrack("ALT00000001", "Blinding Lights", "The Weeknd", 199_000),
+      searchTrack("ALT00000002", "Blinding Lights", "The Weeknd", 201_000),
+    ]);
+    // No SoundCloud match: the budget has no answer to yield to.
+    mocks.searchSoundCloudTracks.mockResolvedValue([]);
+
+    const stream = await resolvePlaybackStream(track("dQw4w9WgXcQ"));
+
+    expect(stream).toMatchObject({ source: "youtube", url: directStream.url });
+    expect(mocks.resolveDirectAudioStream).toHaveBeenCalledWith(
+      "ALT00000002",
+      expect.objectContaining({ signal: undefined }),
+    );
+  });
+
+  it("keeps the youtube stream and aborts the other-catalog search when a profile wins", async () => {
+    let searchSignal: AbortSignal | undefined;
+    mocks.resolveDirectAudioStream.mockImplementation(
+      async (
+        _videoId: string,
+        options: { onFirstRefusal?: () => void } = {},
+      ) => {
+        // A refusal from one profile, then another profile hands over audio.
+        options.onFirstRefusal?.();
+        return directStream;
+      },
+    );
+    mocks.searchSoundCloudTracks.mockImplementation(
+      async (_query: string, signal?: AbortSignal) => {
+        searchSignal = signal;
+        return [];
+      },
+    );
+
+    const stream = await resolvePlaybackStream(track("dQw4w9WgXcQ"));
+
+    expect(stream).toMatchObject({ source: "youtube", url: directStream.url });
+    expect(searchSignal).toBeDefined();
+    expect(searchSignal!.aborted).toBe(true);
+  });
+});
+
 describe("resolvePlaybackStream for soundcloud ids", () => {
   it("plays signed soundcloud urls with their expiry", async () => {
     const expiresAt = "2030-01-01T00:00:00.000Z";

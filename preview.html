@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>Liner shell preview</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #090a0c;
+        --panel: #12141a;
+        --line: rgba(255, 255, 255, 0.1);
+        --text: #f3f4f6;
+        --muted: rgba(243, 244, 246, 0.56);
+        --accent: #8fd0ff;
+        font-family:
+          "Inter",
+          ui-sans-serif,
+          system-ui,
+          -apple-system,
+          "Segoe UI",
+          sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        padding: 30px 24px 44px;
+        color: var(--text);
+        background:
+          radial-gradient(
+            1100px 520px at 12% -10%,
+            rgba(76, 201, 240, 0.12),
+            transparent 62%
+          ),
+          radial-gradient(
+            900px 460px at 92% 0%,
+            rgba(255, 176, 120, 0.09),
+            transparent 60%
+          ),
+          var(--bg);
+      }
+
+      header {
+        display: flex;
+        max-width: 1280px;
+        margin: 0 auto 22px;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 28px;
+      }
+
+      .intro {
+        flex: 1 1 auto;
+        min-width: 0;
+        max-width: 820px;
+      }
+
+      h1 {
+        margin: 0 0 6px;
+        font-size: 19px;
+        font-weight: 600;
+        letter-spacing: -0.2px;
+      }
+
+      .lede {
+        max-width: 780px;
+        margin: 0;
+        color: var(--muted);
+        font-size: 12.5px;
+        line-height: 1.55;
+      }
+
+      .lede strong {
+        color: rgba(243, 244, 246, 0.82);
+        font-weight: 550;
+      }
+
+      .toolbar {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        gap: 8px;
+        padding: 4px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.03);
+      }
+
+      .toolbar button {
+        padding: 7px 13px;
+        border: 0;
+        border-radius: 7px;
+        color: var(--muted);
+        background: transparent;
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+      }
+
+      .toolbar button[aria-pressed="true"] {
+        color: #0a0c0f;
+        background: var(--accent);
+        font-weight: 600;
+      }
+
+      .grid {
+        display: grid;
+        max-width: 1280px;
+        margin: 0 auto;
+        grid-template-columns: max-content max-content;
+        justify-content: space-between;
+        gap: 18px 20px;
+      }
+
+      .card {
+        padding: 10px;
+        border: 1px solid var(--line);
+        border-radius: 13px;
+        background: var(--panel);
+        box-shadow: 0 20px 50px -40px rgba(0, 0, 0, 0.9);
+      }
+
+      .card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        padding: 1px 2px 9px;
+      }
+
+      .card-title {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+      }
+
+      .swatch {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16) inset;
+      }
+
+      .swatch.dark {
+        background: linear-gradient(145deg, #2b3350, #10121a);
+      }
+
+      .swatch.bright {
+        background: linear-gradient(145deg, #ffe4bd, #f3a981);
+      }
+
+      .meta {
+        color: var(--muted);
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .open {
+        color: var(--accent);
+        font-size: 11px;
+        text-decoration: none;
+      }
+
+      .open:hover {
+        text-decoration: underline;
+      }
+
+      .frame {
+        position: relative;
+        overflow: hidden;
+        border-radius: 8px;
+        background: #000;
+      }
+
+      .frame iframe {
+        position: relative;
+        z-index: 1;
+        display: block;
+        border: 0;
+        transform-origin: top left;
+      }
+
+      .frame-status {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--muted);
+        font-size: 10.5px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .rail-legend {
+        margin: 9px 2px 0;
+        color: var(--muted);
+        font-size: 10.5px;
+        line-height: 1.5;
+      }
+
+      footer {
+        max-width: 1280px;
+        margin: 24px auto 0;
+        color: var(--muted);
+        font-size: 11.5px;
+        line-height: 1.6;
+      }
+
+      code {
+        padding: 1px 5px;
+        border-radius: 4px;
+        background: rgba(255, 255, 255, 0.07);
+        color: rgba(243, 244, 246, 0.85);
+        font-family: ui-monospace, "SF Mono", Menlo, monospace;
+        font-size: 11px;
+      }
+
+      @media (max-width: 1240px) {
+        body {
+          overflow-x: auto;
+        }
+      }
+
+      @media (max-width: 900px) {
+        body {
+          padding: 22px 16px 36px;
+        }
+
+        header {
+          flex-direction: column;
+          align-items: stretch;
+          gap: 14px;
+        }
+
+        .intro {
+          max-width: none;
+        }
+
+        .toolbar {
+          align-self: flex-start;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="intro">
+        <h1>Liner shell preview</h1>
+        <p class="lede">
+          The real <strong>Sidebar</strong>, <strong>HomeHero</strong>, catalog
+          row and <strong>MiniPlayer</strong> dock, rendered at exact widths
+          with demo data. No account, no API, no playback. The sidebar
+          breakpoint is 1380 px, so 1280 shows the rail and 1440 the expanded
+          library. Frames are scaled to fit; each one renders at its true width.
+        </p>
+      </div>
+      <div class="toolbar" role="group" aria-label="App theme">
+        <button type="button" data-theme="dark" aria-pressed="true">
+          Dark shell
+        </button>
+        <button type="button" data-theme="light" aria-pressed="false">
+          Light shell
+        </button>
+      </div>
+    </header>
+
+    <div class="grid" id="grid">
+      <article class="card" data-cover="dark" data-width="1280">
+        <div class="card-head">
+          <span class="card-title">
+            <span class="swatch dark"></span>Dark cover
+          </span>
+          <span class="meta">1280 &middot; rail</span>
+          <a class="open" data-open target="_blank" rel="noreferrer">Open</a>
+        </div>
+        <div class="frame"></div>
+        <p class="rail-legend">
+          Rail, top to bottom: Home, My Wave, Search, Library. Settings is
+          pinned at the bottom.
+        </p>
+      </article>
+
+      <article class="card" data-cover="dark" data-width="1440">
+        <div class="card-head">
+          <span class="card-title">
+            <span class="swatch dark"></span>Dark cover
+          </span>
+          <span class="meta">1440 &middot; expanded</span>
+          <a class="open" data-open target="_blank" rel="noreferrer">Open</a>
+        </div>
+        <div class="frame"></div>
+      </article>
+
+      <article class="card" data-cover="bright" data-width="1280">
+        <div class="card-head">
+          <span class="card-title">
+            <span class="swatch bright"></span>Bright cover
+          </span>
+          <span class="meta">1280 &middot; rail</span>
+          <a class="open" data-open target="_blank" rel="noreferrer">Open</a>
+        </div>
+        <div class="frame"></div>
+        <p class="rail-legend">
+          Rail, top to bottom: Home, My Wave, Search, Library. Settings is
+          pinned at the bottom.
+        </p>
+      </article>
+
+      <article class="card" data-cover="bright" data-width="1440">
+        <div class="card-head">
+          <span class="card-title">
+            <span class="swatch bright"></span>Bright cover
+          </span>
+          <span class="meta">1440 &middot; expanded</span>
+          <a class="open" data-open target="_blank" rel="noreferrer">Open</a>
+        </div>
+        <div class="frame"></div>
+      </article>
+    </div>
+
+    <footer>
+      Source: <code>preview.html</code> &rarr; <code>preview-frame.html</code>.
+      Run <code>pnpm dev:web</code> and open
+      <code>http://localhost:3000/preview.html</code>. Not part of the app
+      build: only the dev server serves these pages. The preview owns its demo
+      data: the library lives under <code>liner_preview_library_v1</code>, so
+      your real library is never read or written, even while the signed-in app
+      is open on the same port.
+    </footer>
+
+    <script>
+      const SCALE = 0.42;
+      const HEIGHT = 820;
+      let shellTheme = "dark";
+
+      const cards = [...document.querySelectorAll(".card[data-cover]")];
+      let generation = 0;
+
+      function mountPlaceholders() {
+        for (const card of cards) {
+          const cover = card.dataset.cover;
+          const width = Number(card.dataset.width);
+          const frame = card.querySelector(".frame");
+          frame.style.width = `${Math.round(width * SCALE)}px`;
+          frame.style.height = `${Math.round(HEIGHT * SCALE)}px`;
+          frame.replaceChildren();
+
+          const iframe = document.createElement("iframe");
+          iframe.width = String(width);
+          iframe.height = String(HEIGHT);
+          iframe.style.width = `${width}px`;
+          iframe.style.height = `${HEIGHT}px`;
+          iframe.style.transform = `scale(${SCALE})`;
+          iframe.style.opacity = "0";
+          iframe.style.transition = "opacity 260ms ease";
+          iframe.title = `Liner shell at ${width}px with a ${cover} cover`;
+          frame.append(iframe);
+
+          const status = document.createElement("span");
+          status.className = "frame-status";
+          status.textContent = "Loading shell…";
+          frame.append(status);
+
+          card.querySelector("[data-open]").href =
+            `preview-frame.html?cover=${cover}&theme=${shellTheme}`;
+          card._frame = iframe;
+          card._status = status;
+          card._slow = false;
+        }
+      }
+
+      // Four app boots at once made one of them sit blank for several seconds.
+      // Loading them one after another keeps every frame responsive and gives
+      // each one a visible placeholder while it starts.
+      function loadFrames() {
+        const run = ++generation;
+        mountPlaceholders();
+
+        for (const button of document.querySelectorAll("[data-theme]")) {
+          button.setAttribute(
+            "aria-pressed",
+            String(button.dataset.theme === shellTheme),
+          );
+        }
+
+        let index = 0;
+        const next = () => {
+          if (run !== generation || index >= cards.length) return;
+          const card = cards[index++];
+          const iframe = card._frame;
+          const status = card._status;
+          const cover = card.dataset.cover;
+          const started = Date.now();
+
+          iframe.src = `preview-frame.html?cover=${cover}&theme=${shellTheme}`;
+          const poll = window.setInterval(() => {
+            if (run !== generation) {
+              window.clearInterval(poll);
+              return;
+            }
+            let ready = false;
+            try {
+              ready = Boolean(
+                iframe.contentDocument?.querySelector("#root > div"),
+              );
+            } catch {
+              ready = false;
+            }
+            const elapsed = Date.now() - started;
+            if (!ready) {
+              // Never reveal an empty iframe. A dev boot can be slow here; keep
+              // the placeholder useful and say so instead of showing a blank box.
+              if (elapsed > 8000 && !card._slow) {
+                card._slow = true;
+                status.textContent = "Still loading… Open works now.";
+              }
+              if (elapsed < 30000) return;
+              window.clearInterval(poll);
+              status.textContent = "Did not render here. Use Open.";
+              window.setTimeout(next, 350);
+              return;
+            }
+            window.clearInterval(poll);
+            status.remove();
+            iframe.style.opacity = "1";
+            window.setTimeout(next, 350);
+          }, 200);
+        };
+        next();
+      }
+
+      for (const button of document.querySelectorAll("[data-theme]")) {
+        button.addEventListener("click", () => {
+          if (button.dataset.theme === shellTheme) return;
+          shellTheme = button.dataset.theme;
+          loadFrames();
+        });
+      }
+
+      loadFrames();
+    </script>
+  </body>
+</html>

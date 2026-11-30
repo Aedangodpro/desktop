@@ -7,7 +7,11 @@ import {
 } from "../store/playerStore";
 import { playerRuntime } from "./playerRuntime";
 import type { MediaSeekOptions } from "./seek";
-import { isRadioContext, shouldRefillRadio } from "./radioMode";
+import {
+  isRadioContext,
+  radioContextFor,
+  shouldRefillRadio,
+} from "./radioMode";
 import { pitchShifter } from "./pitchShifter";
 import { EQ_MAX_CUSTOM_PRESETS, EQ_PRESET_NAME_MAX } from "./equalizer";
 import {
@@ -47,6 +51,11 @@ import { loadAmbientScript } from "@/shared/media/ambient";
 import { STREAMS_REFUSED_MESSAGE } from "@/shared/youtube";
 import { OFFLINE_UNAVAILABLE_MESSAGE } from "@/features/connectivity/store/offlineModeStore";
 import { noteYoutubeTrouble } from "@/features/connectivity/engine/offlineController";
+import { installPlaybackDebugTools } from "./playbackDebug";
+
+// Dev-only `window.__webportPlayback` helpers. Guarding the call (rather than
+// only the function body) lets the bundler drop the probe module entirely.
+if (import.meta.env.DEV) installPlaybackDebugTools();
 
 const MAX_CONSECUTIVE_AUTO_SKIPS = 3;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -329,6 +338,14 @@ class PlaybackTelemetryTracker {
       },
     );
   }
+}
+
+export interface RadioStartResult {
+  ok: boolean;
+  queued: number;
+  error?: string;
+  /** A newer session replaced this one while the radio request was in flight. */
+  cancelled?: boolean;
 }
 
 class PlayerEngine {
@@ -619,8 +636,9 @@ class PlayerEngine {
     this.maybeExtendQueue(mySession, seedTrack.id, 0, finalQueue.length);
   }
 
-  public async startRadioStation(track: Track): Promise<void> {
-    if (isLocalTrackId(track.id)) return;
+  public async startRadioStation(track: Track): Promise<RadioStartResult> {
+    if (isLocalTrackId(track.id))
+      return { ok: false, queued: 0, error: "local track" };
     const store = usePlayerStore.getState();
     this.sessionId += 1;
     const mySession = this.sessionId;
@@ -628,7 +646,7 @@ class PlayerEngine {
     this.radioWaveId = newRadioWaveId();
     const waveId = this.radioWaveId;
 
-    store.setPlaybackContext(`radio:${track.id}`);
+    store.setPlaybackContext(radioContextFor(track.id));
     // a station never loops back to its first track
     if (store.repeat === "all") store.setRepeat("off");
     store.setPlaybackContextCover(track.coverUrl ?? null);
@@ -646,7 +664,8 @@ class PlayerEngine {
 
     try {
       const response = await api.getRadio(track.id, { k: 20, wave_id: waveId });
-      if (mySession !== this.sessionId) return;
+      if (mySession !== this.sessionId)
+        return { ok: false, queued: 0, cancelled: true };
       const additions = response.items
         .map(toClientTrack)
         .filter((item) => item.id !== track.id);
@@ -670,13 +689,13 @@ class PlayerEngine {
           "radio",
           `started station for "${track.title}" with ${additions.length} tracks from Radio Wave engine: [${sample}]`,
         );
+        return { ok: true, queued: additions.length };
       }
+      return { ok: true, queued: 0 };
     } catch (error) {
-      log(
-        "yellow",
-        "radio",
-        `radio fetch failed: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      const message = error instanceof Error ? error.message : String(error);
+      log("yellow", "radio", `radio fetch failed: ${message}`);
+      return { ok: false, queued: 0, error: message };
     }
   }
 

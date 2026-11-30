@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Album colours — player preview</title>
+    <style>
+      :root {
+        /* the app's wallpaper accent; album colours must never replace it */
+        --accent-primary: #ff3b3b;
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #050506;
+        color: #f5f5f7;
+        font-family:
+          Montserrat,
+          Inter,
+          system-ui,
+          -apple-system,
+          "Segoe UI",
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      .page {
+        max-width: 1500px;
+        margin: 0 auto;
+        padding: 30px 24px 48px;
+      }
+      .top {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 24px;
+        flex-wrap: wrap;
+        margin-bottom: 24px;
+      }
+      h1 {
+        margin: 0 0 7px;
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+      .lede {
+        margin: 0;
+        max-width: 780px;
+        font-size: 12.5px;
+        line-height: 1.65;
+        color: rgba(255, 255, 255, 0.55);
+      }
+      .lede code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 11.5px;
+        color: rgba(255, 255, 255, 0.78);
+      }
+      .controls {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 8px 11px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 999px;
+        font:
+          500 10.5px/1 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        color: rgba(255, 255, 255, 0.55);
+        white-space: nowrap;
+      }
+      .chip i {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--accent-primary);
+      }
+      .toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        padding: 8px 13px;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.06);
+        color: #fff;
+        font: 600 11.5px/1 inherit;
+        cursor: pointer;
+      }
+      .toggle:hover {
+        background: rgba(255, 255, 255, 0.1);
+      }
+      .switch {
+        position: relative;
+        width: 27px;
+        height: 15px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.2);
+        transition: background 180ms ease-out;
+      }
+      .switch::after {
+        content: "";
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 11px;
+        height: 11px;
+        border-radius: 50%;
+        background: #fff;
+        transition: transform 180ms ease-out;
+      }
+      .toggle[aria-pressed="true"] .switch {
+        background: var(--accent-primary);
+      }
+      .toggle[aria-pressed="true"] .switch::after {
+        transform: translateX(12px);
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(530px, 1fr));
+        gap: 26px;
+        align-items: start;
+      }
+      .card {
+        min-width: 0;
+      }
+      .card-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        margin: 0 3px 11px;
+      }
+      .card-title {
+        font-size: 12.5px;
+        font-weight: 600;
+      }
+      .card-title span {
+        color: rgba(255, 255, 255, 0.4);
+        font-weight: 500;
+      }
+      .card-meta {
+        font:
+          500 10px/1 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        color: rgba(255, 255, 255, 0.4);
+        white-space: nowrap;
+      }
+
+      /* --- the part that mirrors the player ------------------------------ */
+      .player {
+        position: relative;
+        isolation: isolate;
+        overflow: hidden;
+        min-height: 640px;
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        border-radius: 18px;
+        background: #0a0a0c;
+      }
+      .backdrop {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+      }
+      .backdrop img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        filter: blur(64px) saturate(1.3);
+        transform: scale(1.3);
+        opacity: 0.92;
+      }
+      .shade {
+        position: absolute;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.4);
+      }
+      .inner {
+        position: relative;
+        z-index: 2;
+        display: grid;
+        grid-template-columns: minmax(150px, 38%) minmax(0, 1fr);
+        gap: 22px;
+        padding: 22px;
+        min-height: 640px;
+      }
+      .side {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 17px;
+        min-width: 0;
+      }
+      .cover-glow {
+        width: 100%;
+        aspect-ratio: 1;
+        border-radius: 12px;
+        overflow: hidden;
+        background: #000;
+        /* the only shadow the feature adds: static, tinted once per track */
+        box-shadow: 0 20px 64px -24px var(--album-glow, transparent);
+        transition: box-shadow 700ms ease-out;
+      }
+      .cover-glow img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .track-meta {
+        width: 100%;
+        text-align: center;
+      }
+      .track-name {
+        font-size: 14.5px;
+        font-weight: 600;
+        letter-spacing: -0.005em;
+      }
+      .track-artist {
+        margin-top: 3px;
+        font-size: 11.5px;
+        color: rgba(255, 255, 255, 0.5);
+      }
+      .timeline {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .track {
+        position: relative;
+        height: 6px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.16);
+      }
+      .fill {
+        position: absolute;
+        inset: 0;
+        border-radius: 999px;
+        background: var(--album-accent, var(--accent-primary));
+        transform: translateX(calc(var(--progress, 41%) - 100%));
+        transition:
+          transform 120ms ease-out,
+          background-color 700ms ease-out;
+      }
+      .times {
+        display: flex;
+        justify-content: space-between;
+        font:
+          500 9.5px/1 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        color: rgba(255, 255, 255, 0.62);
+        font-variant-numeric: tabular-nums;
+      }
+      .transport {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 19px;
+      }
+      .icon {
+        display: grid;
+        place-items: center;
+        color: rgba(255, 255, 255, 0.8);
+      }
+      .icon svg {
+        display: block;
+      }
+      .play {
+        color: var(--album-accent, #fff);
+        transition: color 700ms ease-out;
+      }
+
+      .lyrics {
+        position: relative;
+        min-width: 0;
+        overflow: hidden;
+      }
+      .lines {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .line {
+        overflow: hidden;
+        font-size: 14.5px;
+        font-weight: 500;
+        line-height: 2.1;
+        letter-spacing: 0.002em;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        color: rgba(255, 255, 255, 0.32);
+      }
+      .line.active {
+        color: #fff;
+        font-weight: 600;
+      }
+      .fog {
+        position: absolute;
+        left: 0;
+        right: 0;
+        z-index: 10;
+        pointer-events: none;
+        /* the real player's heights, on purpose: they should look identical */
+        background: var(--album-fog, transparent);
+        transition: background-color 700ms ease-out;
+      }
+      .fog.top {
+        top: 0;
+        height: 148px;
+        -webkit-mask-image: linear-gradient(to bottom, #000, transparent);
+        mask-image: linear-gradient(to bottom, #000, transparent);
+      }
+      .fog.bottom {
+        bottom: 0;
+        height: 120px;
+        -webkit-mask-image: linear-gradient(to top, #000, transparent);
+        mask-image: linear-gradient(to top, #000, transparent);
+      }
+
+      /* --- token read-out ------------------------------------------------- */
+      .tokens {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px 16px;
+        align-items: center;
+        margin-top: 10px;
+        padding: 12px 14px;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.03);
+      }
+      .token {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+      .swatch {
+        flex: none;
+        width: 16px;
+        height: 16px;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 5px;
+      }
+      .token-label {
+        font:
+          500 8.5px/1.3 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: rgba(255, 255, 255, 0.38);
+      }
+      .token-value {
+        overflow: hidden;
+        font:
+          500 10.5px/1.3 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        color: rgba(255, 255, 255, 0.8);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ratio {
+        grid-column: 1 / -1;
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        padding-top: 9px;
+        border-top: 1px solid rgba(255, 255, 255, 0.07);
+        font:
+          500 10px/1.4 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        color: rgba(255, 255, 255, 0.42);
+      }
+      .ratio strong {
+        font-weight: 600;
+        color: #8fe0b0;
+      }
+      .foot {
+        margin: 26px 2px 0;
+        max-width: 900px;
+        font-size: 11.5px;
+        line-height: 1.7;
+        color: rgba(255, 255, 255, 0.38);
+      }
+
+      @media (max-width: 520px) {
+        .page {
+          padding: 20px 14px 36px;
+        }
+        .inner {
+          grid-template-columns: 1fr;
+          gap: 16px;
+          padding: 16px;
+        }
+        .side {
+          gap: 13px;
+        }
+        .cover-glow {
+          max-width: 300px;
+        }
+        .lyrics {
+          min-height: 320px;
+        }
+        .fog.top {
+          height: 80px;
+        }
+        .fog.bottom {
+          height: 60px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <div class="top">
+        <div>
+          <h1>Album colours in the player</h1>
+          <p class="lede">
+            A static preview of the album-art theme, using the real
+            <code>albumPalette</code> module on the cover pixels — the same hue
+            sampler as the wallpapers, the same WCAG 4.5:1 lift, the same four
+            surfaces. Only the progress fill, play glyph, cover glow and the fog
+            at the top and bottom of the lyrics take the colour; lyric text and
+            every other icon stay neutral. The wallpaper accent
+            <code>#ff3b3b</code> is untouched.
+          </p>
+        </div>
+        <div class="controls">
+          <span class="chip"><i></i> app accent #ff3b3b</span>
+          <button
+            id="toggle"
+            class="toggle"
+            type="button"
+            aria-pressed="true"
+            aria-label="Toggle album colours"
+          >
+            <span class="switch"></span>
+            <span class="toggle-label">Album colours: on</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="grid" id="players"></div>
+
+      <p class="foot">
+        Both covers are drawn locally on a canvas, so this page needs no
+        network, no sign-in and no cover CDN. Open it at
+        <code>/docs/perf/album-theme.html</code> on the web dev server. Colour
+        changes use the player's 700&nbsp;ms transition, so toggling or swapping
+        covers should blend rather than flash.
+      </p>
+    </main>
+
+    <script type="module" src="/scripts/perf/albumThemeProbe.ts"></script>
+  </body>
+</html>
