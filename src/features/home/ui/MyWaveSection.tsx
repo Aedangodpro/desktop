@@ -15,8 +15,8 @@ type Phase = "idle" | "starting" | "error";
 
 /**
  * The home entry point for My Wave. The rail no longer carries a separate
- * page: the card seeds from what is playing, the listener's catalog likes, or
- * the first chart track, and starts the same radio station as before.
+ * page: the card seeds from what is playing, then the listener's catalog
+ * likes, then the first chart track, and starts the same radio station.
  */
 export default function MyWaveSection({
   fallbackSeed,
@@ -46,8 +46,10 @@ export default function MyWaveSection({
   const seed = useMemo<Track | null>(() => {
     if (stationSeed) return stationSeed;
     if (current && !isLocalTrackId(current.id)) return current;
-    return fallbackSeed ?? remoteLiked[0] ?? null;
-  }, [stationSeed, current, fallbackSeed, remoteLiked]);
+    // A chart track is only a fallback: a signed-in listener's own like is a
+    // better seed than the current global chart.
+    return remoteLiked[0] ?? fallbackSeed ?? null;
+  }, [stationSeed, current, remoteLiked, fallbackSeed]);
 
   const active = Boolean(stationSeed);
   const queued = Math.max(0, queue.length - Math.max(0, currentIndex + 1));
@@ -77,7 +79,7 @@ export default function MyWaveSection({
 
   return (
     <section
-      aria-labelledby="home-wave-title"
+      aria-label={t("wave.eyebrow")}
       className="mx-3 mt-[22px] overflow-hidden rounded-[16px] bg-bg-glass"
     >
       <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
@@ -102,10 +104,7 @@ export default function MyWaveSection({
           <span className="text-[10px] font-[600] tracking-[0.09em] text-text-tertiary uppercase">
             {t("wave.eyebrow")}
           </span>
-          <h2
-            id="home-wave-title"
-            className="mt-1 truncate text-[22px] leading-[1.12] font-[600] text-text-primary"
-          >
+          <h2 className="mt-1 truncate text-[22px] leading-[1.12] font-[600] text-text-primary">
             {seed?.title ?? t("wave.empty_title")}
           </h2>
           <p className="mt-1 line-clamp-2 text-body text-text-secondary">
@@ -160,7 +159,7 @@ export default function MyWaveSection({
       </div>
 
       {phase === "error" ? (
-        <div className="border-t border-border-alpha-14 px-4 py-3">
+        <div role="alert" className="border-t border-border-alpha-14 px-4 py-3">
           <p className="text-label text-text-primary">
             {t("wave.error_title")}
           </p>

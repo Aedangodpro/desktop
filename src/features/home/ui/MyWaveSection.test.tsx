@@ -18,11 +18,30 @@ const fixture = vi.hoisted(() => ({
     durationMs: 180_000,
     playCount: 0,
   },
+  liked: {
+    id: "liked-track",
+    title: "Liked Track",
+    artists: "Liked Artist",
+    coverUrl: "",
+    durationMs: 200_000,
+    playCount: 0,
+  },
+}));
+
+const likedState = vi.hoisted(() => ({
+  tracks: [] as Array<{
+    id: string;
+    title: string;
+    artists: string;
+    coverUrl: string;
+    durationMs: number;
+    playCount: number;
+  }>,
 }));
 
 vi.mock("@/features/library/hooks/useLikedTracks", () => ({
   useLikedTracks: () => ({
-    data: { tracks: [], total: 0 },
+    data: { tracks: likedState.tracks, total: likedState.tracks.length },
     isLoading: false,
   }),
 }));
@@ -56,6 +75,7 @@ describe("home My Wave card", () => {
   let mounted: { host: HTMLElement; root: Root } | undefined;
 
   beforeEach(() => {
+    likedState.tracks = [];
     usePlayerStore.setState({
       currentTrack: null,
       queue: [],
@@ -92,6 +112,34 @@ describe("home My Wave card", () => {
     expect(start).toHaveBeenCalledWith(
       expect.objectContaining({ id: fixture.seed.id }),
     );
+  });
+
+  it("prefers a liked catalog track over the chart fallback", () => {
+    likedState.tracks = [{ ...fixture.liked }];
+    mounted = mount(fixture.seed);
+
+    expect(mounted.host.textContent).toContain("Liked Track");
+    expect(mounted.host.textContent).not.toContain("Seed Track");
+  });
+
+  it("announces a failed start and offers a retry", async () => {
+    vi.spyOn(playerEngine, "startRadioStation").mockResolvedValue({
+      ok: false,
+      queued: 0,
+      error: "No picks came back",
+    });
+    mounted = mount(fixture.seed);
+
+    const button = startButton(mounted.host);
+    expect(button).toBeDefined();
+    await act(async () => {
+      button!.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    const alert = mounted.host.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain("Couldn't build your wave");
+    expect(mounted.host.textContent).toContain("Try again");
   });
 
   it("explains the empty state instead of offering a broken start", () => {

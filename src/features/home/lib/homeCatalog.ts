@@ -16,14 +16,12 @@ export interface ClientHome {
   topTracks: Track[];
   topAlbums: PopularItem[];
   playlists: PopularItem[];
-  playlistSource: "home" | "charts";
 }
 
-const EMPTY_HOME: ClientHome = {
+export const EMPTY_HOME: ClientHome = {
   topTracks: [],
   topAlbums: [],
   playlists: [],
-  playlistSource: "charts",
 };
 
 function shelves(body: unknown): JsonRecord[] {
@@ -226,19 +224,29 @@ export async function fetchClientHome(
       : { topAlbums: [], chartPlaylists: [] };
   const homePlaylists =
     home.status === "fulfilled" ? mapHomeShelves(home.value) : [];
-  // The home shelf gives the personal mixes; charts are a different row. Keep
-  // the label honest instead of calling chart playlists "Your Mixes".
-  const playlistSource = homePlaylists.length > 0 ? "home" : "charts";
+  // The home shelf is a public YouTube Music row, not the listener's own daily
+  // mixes. Prefer it for freshness, but keep the generic "Popular Playlists"
+  // label in the UI so a guest is not told these were picked for them.
   const playlists = (
-    playlistSource === "home" ? homePlaylists : chartData.chartPlaylists
+    homePlaylists.length > 0 ? homePlaylists : chartData.chartPlaylists
   ).slice(0, 20);
   const topTracks = await trendingTracks(chartData.chartPlaylists, signal);
-
-  return {
-    ...EMPTY_HOME,
+  const catalog: ClientHome = {
     topTracks,
     topAlbums: chartData.topAlbums,
     playlists,
-    playlistSource,
   };
+
+  if (
+    catalog.topTracks.length === 0 &&
+    catalog.topAlbums.length === 0 &&
+    catalog.playlists.length === 0
+  ) {
+    // Do not resolve an empty success: it would be cached as a valid home for
+    // the freshness window and keep showing the failure after a transient
+    // network blip. Rejecting lets the screen offer Try again immediately.
+    throw new Error("HOME_CATALOG_EMPTY");
+  }
+
+  return catalog;
 }

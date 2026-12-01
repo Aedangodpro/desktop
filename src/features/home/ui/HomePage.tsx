@@ -124,16 +124,7 @@ function HomeFeed({
 
             {playlists.length > 0 && (
               <PopularTracksSection
-                title={t(
-                  catalog.playlistSource === "home"
-                    ? "home.dailyMixes"
-                    : "home.popularPlaylists",
-                )}
-                subtitle={
-                  catalog.playlistSource === "home"
-                    ? t("home.dailyMixesSubtitle")
-                    : undefined
-                }
+                title={t("home.popularPlaylists")}
                 icon={<WaveFill />}
                 items={playlists}
                 headingMarginTop="mt-[26px]"

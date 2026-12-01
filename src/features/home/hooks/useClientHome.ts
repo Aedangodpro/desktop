@@ -1,12 +1,9 @@
 import { freshFor, useCachedResource } from "@/shared/cache/useCachedResource";
-import { fetchClientHome, type ClientHome } from "../lib/homeCatalog";
-
-const EMPTY_HOME: ClientHome = {
-  topTracks: [],
-  topAlbums: [],
-  playlists: [],
-  playlistSource: "charts",
-};
+import {
+  EMPTY_HOME,
+  fetchClientHome,
+  type ClientHome,
+} from "../lib/homeCatalog";
 
 const HOME_POLICY = {
   isFresh: freshFor(15 * 60_000),
@@ -26,7 +23,7 @@ export function useClientHome(retryKey = 0): {
   isLoading: boolean;
 } {
   const { data, isLoading } = useCachedResource(
-    `home:catalog:v3:${retryKey}`,
+    `home:catalog:v4:${retryKey}`,
     () => fetchClientHome(),
     HOME_POLICY,
   );
