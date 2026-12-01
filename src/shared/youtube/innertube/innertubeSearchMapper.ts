@@ -6,10 +6,15 @@ import {
   getRuns,
   getText,
   runsToArtists,
+  yearFromRuns,
 } from "./innertubeJson";
 import { mapCardShelf } from "./innertubeCardMapper";
 import { coverFromThumbnail } from "./innertubeThumbnail";
-import { mapInnertubeTrack } from "./innertubeTrackMapper";
+import {
+  durationFromRuns,
+  hasExplicitBadge,
+  mapInnertubeTrack,
+} from "./innertubeTrackMapper";
 
 interface ListRow {
   renderer: JsonRecord;
@@ -39,6 +44,69 @@ function readListRow(raw: unknown): ListRow | null {
     title,
     metadata: getRuns(columnText(1)),
   };
+}
+
+function mapTwoRowItem(raw: unknown): SearchResult | null {
+  const item = asRecord(asRecord(raw)?.musicTwoRowItemRenderer);
+  if (!item) return null;
+  const title = getText(item.title);
+  if (!title) return null;
+
+  const navigation = asRecord(item.navigationEndpoint);
+  const browse = asRecord(navigation?.browseEndpoint);
+  const watch = asRecord(navigation?.watchEndpoint);
+  const pageType = getPageType(browse);
+  const browseId =
+    typeof browse?.browseId === "string" ? browse.browseId : undefined;
+  const runs = getRuns(item.subtitle);
+  const cover = coverFromThumbnail(item.thumbnailRenderer, {
+    isArtist: pageType === "MUSIC_PAGE_TYPE_ARTIST",
+  });
+  const coverPart = cover ? { cover } : {};
+
+  if (pageType === "MUSIC_PAGE_TYPE_ARTIST" && browseId) {
+    return { type: "artist", id: browseId, name: title, ...coverPart };
+  }
+
+  if (pageType === "MUSIC_PAGE_TYPE_ALBUM" && browseId) {
+    return {
+      type: "album",
+      id: browseId,
+      title,
+      artists: runsToArtists(runs),
+      year: yearFromRuns(item.subtitle),
+      ...coverPart,
+    };
+  }
+
+  if (pageType === "MUSIC_PAGE_TYPE_PLAYLIST" && browseId) {
+    const author = runs
+      .map((run) => (typeof run.text === "string" ? run.text.trim() : ""))
+      .find(Boolean);
+    return {
+      type: "playlist",
+      id: browseId,
+      title,
+      ...(author ? { author } : {}),
+      ...coverPart,
+    };
+  }
+
+  if (typeof watch?.videoId === "string") {
+    const artists = runsToArtists(runs);
+    return {
+      type: "track",
+      id: watch.videoId,
+      title,
+      artists:
+        artists.length > 0 ? artists : [{ id: "unknown", name: "Unknown" }],
+      durationMs: durationFromRuns(runs),
+      explicit: hasExplicitBadge(item),
+      ...coverPart,
+    };
+  }
+
+  return null;
 }
 
 function mapListRow(row: ListRow): SearchResult | null {
@@ -94,6 +162,8 @@ function mapListRow(row: ListRow): SearchResult | null {
 export function mapInnertubeSearchResult(raw: unknown): SearchResult | null {
   const card = mapCardShelf(raw);
   if (card) return card;
+  const twoRow = mapTwoRowItem(raw);
+  if (twoRow) return twoRow;
   const track = mapInnertubeTrack(raw);
   if (track) return { type: "track", ...track };
   const row = readListRow(raw);

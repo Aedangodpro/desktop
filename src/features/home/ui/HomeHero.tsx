@@ -84,24 +84,24 @@ export function HomeHero({ fallback }: { fallback: PopularItem | null }) {
   };
 
   return (
-    <div className="flex items-end gap-[20px] px-3 pb-[4px] pt-1">
-      <div className="relative h-[148px] w-[148px] shrink-0 overflow-hidden rounded-[10px] bg-bg-elevated shadow-[0_18px_44px_-24px_rgba(0,0,0,0.55)]">
+    <div className="flex items-end gap-3 px-3 pb-[4px] pt-1 sm:gap-[20px]">
+      <div className="relative h-[96px] w-[96px] shrink-0 overflow-hidden rounded-[10px] bg-bg-elevated shadow-[0_18px_44px_-24px_rgba(0,0,0,0.55)] sm:h-[148px] sm:w-[148px]">
         {coverUrl ? (
           <CoverImage
             src={coverUrl}
             alt={title}
             fill
-            sizes="148px"
+            sizes="(min-width: 640px) 148px, 96px"
             priority
             className="object-cover"
           />
         ) : null}
       </div>
-      <div className="flex min-w-0 flex-col items-start gap-[6px] pb-1">
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-[4px] pb-1 sm:gap-[6px]">
         <span className="text-[10px] font-[600] tracking-[0.09em] text-text-tertiary uppercase">
           {eyebrow}
         </span>
-        <span className="max-w-full truncate text-[26px] leading-[1.1] font-[600] text-text-primary">
+        <span className="max-w-full truncate text-[20px] leading-[1.1] font-[600] text-text-primary sm:text-[26px]">
           {title}
         </span>
         {subtitle ? (
@@ -112,7 +112,7 @@ export function HomeHero({ fallback }: { fallback: PopularItem | null }) {
         <Button
           variant="secondary"
           onClick={handleAction}
-          className="mt-[6px] !h-[34px] !rounded-full !border-0 px-[16px]"
+          className="mt-[4px] !h-[32px] !rounded-full !border-0 px-[14px] sm:mt-[6px] sm:!h-[34px] sm:px-[16px]"
         >
           <span className="flex items-center gap-[7px]">
             {playing ? <PauseFill size={15} /> : <PlayFill size={15} />}

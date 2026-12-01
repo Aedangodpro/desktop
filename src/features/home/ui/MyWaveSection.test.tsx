@@ -1,0 +1,103 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
+import { I18nProvider } from "@/languages";
+import { playerEngine } from "@/features/player/engine/playerEngine";
+import { usePlayerStore } from "@/features/player/store/playerStore";
+import MyWaveSection from "./MyWaveSection";
+
+(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+
+const fixture = vi.hoisted(() => ({
+  seed: {
+    id: "dQw4w9WgXcQ",
+    title: "Seed Track",
+    artists: "Seed Artist",
+    coverUrl: "",
+    durationMs: 180_000,
+    playCount: 0,
+  },
+}));
+
+vi.mock("@/features/library/hooks/useLikedTracks", () => ({
+  useLikedTracks: () => ({
+    data: { tracks: [], total: 0 },
+    isLoading: false,
+  }),
+}));
+
+function mount(seed: typeof fixture.seed | null): {
+  host: HTMLElement;
+  root: Root;
+} {
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  act(() =>
+    root.render(
+      <I18nProvider>
+        <MemoryRouter>
+          <MyWaveSection fallbackSeed={seed} />
+        </MemoryRouter>
+      </I18nProvider>,
+    ),
+  );
+  return { host, root };
+}
+
+function startButton(host: HTMLElement): HTMLButtonElement | undefined {
+  return [...host.querySelectorAll("button")].find((button) =>
+    button.textContent?.includes("Start My Wave"),
+  );
+}
+
+describe("home My Wave card", () => {
+  let mounted: { host: HTMLElement; root: Root } | undefined;
+
+  beforeEach(() => {
+    usePlayerStore.setState({
+      currentTrack: null,
+      queue: [],
+      currentIndex: -1,
+      playbackContext: null,
+      status: "idle",
+    });
+  });
+
+  afterEach(() => {
+    if (mounted) {
+      act(() => mounted!.root.unmount());
+      mounted.host.remove();
+      mounted = undefined;
+    }
+    vi.restoreAllMocks();
+  });
+
+  it("uses the chart seed and starts the station from home", async () => {
+    const start = vi
+      .spyOn(playerEngine, "startRadioStation")
+      .mockResolvedValue({ ok: true, queued: 3 });
+    mounted = mount(fixture.seed);
+
+    expect(mounted.host.textContent).toContain("My Wave");
+    expect(mounted.host.textContent).toContain("Seed Track");
+    const button = startButton(mounted.host);
+    expect(button).toBeDefined();
+
+    await act(async () => {
+      button!.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(start).toHaveBeenCalledWith(
+      expect.objectContaining({ id: fixture.seed.id }),
+    );
+  });
+
+  it("explains the empty state instead of offering a broken start", () => {
+    mounted = mount(null);
+
+    expect(mounted.host.textContent).toContain("Nothing to seed yet");
+    expect(startButton(mounted.host)?.disabled).toBe(true);
+  });
+});

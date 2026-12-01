@@ -164,6 +164,73 @@ describe("innertube search mapper", () => {
     });
   });
 
+  it("maps a two-row playlist card from the home and chart shelves", () => {
+    const result = mapInnertubeSearchResult({
+      musicTwoRowItemRenderer: {
+        title: { runs: [{ text: "Trending 20 United States" }] },
+        subtitle: { runs: [{ text: "Chart" }, { text: " • " }] },
+        navigationEndpoint: artistEndpoint(
+          "VLOLAK5uy_trending",
+          "MUSIC_PAGE_TYPE_PLAYLIST",
+        ),
+        thumbnailRenderer: {
+          musicThumbnailRenderer: {
+            thumbnail: {
+              thumbnails: [
+                {
+                  url: "https://yt3.googleusercontent.com/chart=s576",
+                  width: 576,
+                  height: 576,
+                },
+              ],
+            },
+          },
+        },
+      },
+    });
+
+    expect(result).toMatchObject({
+      type: "playlist",
+      id: "VLOLAK5uy_trending",
+      title: "Trending 20 United States",
+      author: "Chart",
+      cover: {
+        url: "https://yt3.googleusercontent.com/chart=w512-h512-l90-rj",
+        width: 512,
+      },
+    });
+  });
+
+  it("maps a two-row album card with its artist link", () => {
+    const result = mapInnertubeSearchResult({
+      musicTwoRowItemRenderer: {
+        title: { runs: [{ text: "ICEMAN" }] },
+        subtitle: {
+          runs: [
+            {
+              text: "Drake",
+              navigationEndpoint: artistEndpoint("UCdrake"),
+            },
+            { text: " • " },
+            { text: "2026" },
+          ],
+        },
+        navigationEndpoint: artistEndpoint(
+          "MPREb_iceman",
+          "MUSIC_PAGE_TYPE_ALBUM",
+        ),
+      },
+    });
+
+    expect(result).toMatchObject({
+      type: "album",
+      id: "MPREb_iceman",
+      title: "ICEMAN",
+      artists: [{ id: "UCdrake", name: "Drake" }],
+      year: 2026,
+    });
+  });
+
   it("reads shelves out of a full search response and dedupes", () => {
     const response = {
       contents: {
