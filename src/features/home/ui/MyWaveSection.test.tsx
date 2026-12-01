@@ -122,6 +122,14 @@ describe("home My Wave card", () => {
     expect(mounted.host.textContent).not.toContain("Seed Track");
   });
 
+  it("ignores an unhydrated optimistic like and keeps the chart fallback", () => {
+    likedState.tracks = [{ ...fixture.liked, title: "", artists: "" }];
+    mounted = mount(fixture.seed);
+
+    expect(mounted.host.textContent).toContain("Seed Track");
+    expect(mounted.host.textContent).not.toContain("Nothing to seed yet");
+  });
+
   it("announces a failed start and offers a retry", async () => {
     vi.spyOn(playerEngine, "startRadioStation").mockResolvedValue({
       ok: false,

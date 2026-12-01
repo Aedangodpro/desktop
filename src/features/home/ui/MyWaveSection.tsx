@@ -35,7 +35,10 @@ export default function MyWaveSection({
   const [errorText, setErrorText] = useState<string | null>(null);
 
   const remoteLiked = useMemo(
-    () => liked.tracks.filter((track) => !isLocalTrackId(track.id)),
+    () =>
+      liked.tracks.filter(
+        (track) => !isLocalTrackId(track.id) && track.title.trim().length > 0,
+      ),
     [liked.tracks],
   );
   const stationSeedId = radioSeedId(playbackContext);

@@ -1,4 +1,4 @@
-// web build: assets/index.web-Ba5Nxqc_.js
+// web build: assets/index.web-xaAKzdXL.js
 /**
  * Freebuff Sites worker for the browser build.
  *
