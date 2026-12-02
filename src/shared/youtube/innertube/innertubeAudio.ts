@@ -154,16 +154,24 @@ export async function resolveDirectAudioStream(
   // seconds on a cold page — before the faster clients were asked at all.
   // They now run side by side and the first stream wins.
   const race = new AbortController();
+  // Both paths see the abort, so the one that loses is cancelled instead of
+  // finishing its mint and probe for a track that is already playing.
+  const signal = options.signal
+    ? AbortSignal.any([options.signal, race.signal])
+    : race.signal;
   const candidates: Promise<ResolvedAudioStream>[] = [];
   if (webRemixAllowed) {
     if (Date.now() >= webRemixRetryAt) {
       candidates.push(
-        resolveViaWebRemix(videoId, options, failures, noteRefusal).then(
-          (stream) => {
-            if (!stream) throw new Error("WEB_REMIX returned no stream");
-            return stream;
-          },
-        ),
+        resolveViaWebRemix(
+          videoId,
+          { ...options, signal },
+          failures,
+          noteRefusal,
+        ).then((stream) => {
+          if (!stream) throw new Error("WEB_REMIX returned no stream");
+          return stream;
+        }),
       );
     } else {
       failures.push(`WEB_REMIX paused: ${lastWebRemixError}`);
@@ -172,9 +180,6 @@ export async function resolveDirectAudioStream(
 
   let sweepError: unknown = null;
   const sweep = (async (): Promise<ResolvedAudioStream> => {
-    const signal = options.signal
-      ? AbortSignal.any([options.signal, race.signal])
-      : race.signal;
     for (const profile of orderedProfiles(profiles)) {
       profilesTried += 1;
       markStartupStage("youtube:profile", profile.clientName);

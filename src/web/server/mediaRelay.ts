@@ -466,11 +466,10 @@ async function handleMedia(
   const declaredLength = url.searchParams.get("len");
   let total = knownTotal(parsed, declaredLength);
   // A caller that asked for no bytes at all wants the whole object. Only the
-  // player sends a range; the HLS downloader and the import fetches do not.
+  // player sends a range; the HLS downloader and the import fetches do not,
+  // even when the url carries a size hint.
   const rangeRequested =
-    typeof req.headers.range === "string" ||
-    start !== null ||
-    declaredLength !== null;
+    typeof req.headers.range === "string" || start !== null;
   const headers: Record<string, string> = { "accept-encoding": "identity" };
   if (rangeRequested) headers.range = plannedRange(requested, total);
   // the range actually sent upstream, for the log below (a retry replaces it)

@@ -205,6 +205,31 @@ describe("media relay", () => {
     expect(fetchMock.mock.calls[0]![1].headers.range).toBe("bytes=0-1048575");
   });
 
+  it("forwards a whole-object fetch whole even when the url carries a size", async () => {
+    // The hint only shapes a ranged request. A caller that asked for no bytes
+    // (a segment, an import) needs every byte, including the last one.
+    fetchMock.mockResolvedValueOnce(
+      new Response(new Uint8Array([1, 2, 3]), {
+        status: 200,
+        headers: { "content-type": "audio/mpeg" },
+      }),
+    );
+    const target = "https://cf-hls-media.sndcdn.com/media/2/index.mp3";
+    const handle = createMediaRelay();
+    const response = mockResponse();
+
+    await handle(
+      mockRequest(`/__media?url=${encodeURIComponent(target)}&len=3`),
+      response.res,
+    );
+    await response.finished;
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]![1].headers.range).toBeUndefined();
+    expect(response.status()).toBe(200);
+    expect(response.body()).toBe("\u0001\u0002\u0003");
+  });
+
   it("reuses the size an answer reported for later open-ended ranges", async () => {
     fetchMock
       .mockResolvedValueOnce(

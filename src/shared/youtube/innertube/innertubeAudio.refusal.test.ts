@@ -52,6 +52,25 @@ describe("the two client paths", () => {
     expect(mocks.resolveWithProfile).toHaveBeenCalled();
   });
 
+  it("cancels the token path when the app clients win", async () => {
+    let remixSignal: AbortSignal | undefined;
+    // The mint would otherwise run to completion for a track that already
+    // plays, and its failure would count towards the 5-minute pause.
+    mocks.resolveWebRemix.mockImplementation(
+      (_videoId: string, options: { signal?: AbortSignal }) => {
+        remixSignal = options.signal;
+        return new Promise(() => undefined);
+      },
+    );
+    mocks.resolveWithProfile.mockResolvedValue(stream);
+
+    await resolveDirectAudioStream("dQw4w9WgXcQ");
+
+    expect(remixSignal).toBeDefined();
+    expect(remixSignal?.aborted).toBe(true);
+    expect(mocks.resetWebRemixSession).not.toHaveBeenCalled();
+  });
+
   it("ignores a refusal from the token path after another client already won", async () => {
     let rejectRemix: (error: unknown) => void = () => undefined;
     const remix = new Promise((_, reject) => {
