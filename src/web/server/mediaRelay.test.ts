@@ -96,22 +96,15 @@ describe("media relay", () => {
   });
 
   it("relays a ranged media request and adds CORS headers", async () => {
-    fetchMock
-      .mockResolvedValueOnce(
-        new Response(new Uint8Array([0]), {
-          status: 206,
-          headers: { "content-range": "bytes 0-0/100" },
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(new Uint8Array([1, 2, 3]), {
-          status: 206,
-          headers: {
-            "content-type": "audio/webm",
-            "content-range": "bytes 0-2/100",
-          },
-        }),
-      );
+    fetchMock.mockResolvedValueOnce(
+      new Response(new Uint8Array([1, 2, 3]), {
+        status: 206,
+        headers: {
+          "content-type": "audio/webm",
+          "content-range": "bytes 0-2/100",
+        },
+      }),
+    );
     const target = "https://rr1---sn-abc.googlevideo.com/videoplayback?id=1";
     const handle = createMediaRelay();
     const response = mockResponse();
@@ -124,32 +117,28 @@ describe("media relay", () => {
     );
     await response.finished;
 
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    const [url, init] = fetchMock.mock.calls[1]!;
+    // a bounded range the player chose is forwarded as it is: one round trip,
+    // no probe
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0]!;
     expect(url.toString()).toBe(target);
-    // a 256 KiB window: googlevideo refuses anything larger
-    expect(init.headers.range).toBe("bytes=0-98");
+    expect(init.headers.range).toBe("bytes=0-2");
     expect(response.status()).toBe(206);
     expect(response.headers()["access-control-allow-origin"]).toBe("*");
     expect(response.headers()["content-type"]).toBe("audio/webm");
     expect(response.body()).toBe("\u0001\u0002\u0003");
   });
 
-  it("probes the total and asks for bytes when the caller sent no range", async () => {
-    fetchMock
-      .mockResolvedValueOnce(
-        new Response(new Uint8Array([0]), {
-          status: 206,
-          headers: { "content-range": "bytes 0-0/100" },
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(new Uint8Array([1]), {
-          status: 206,
-          headers: { "content-type": "audio/mp4" },
-        }),
-      );
-    const target = "https://rr1---sn-abc.googlevideo.com/videoplayback?id=1";
+  it("forwards a range-less request whole instead of truncating it", async () => {
+    // the HLS downloader and the import fetches want the entire object; a
+    // window here would hand them a silently truncated segment
+    fetchMock.mockResolvedValueOnce(
+      new Response(new Uint8Array([1, 2, 3]), {
+        status: 200,
+        headers: { "content-type": "audio/mpeg" },
+      }),
+    );
+    const target = "https://cf-hls-media.sndcdn.com/media/1/index.mp3";
     const handle = createMediaRelay();
     const response = mockResponse();
 
@@ -159,26 +148,22 @@ describe("media relay", () => {
     );
     await response.finished;
 
-    // a range-less or over-long range is refused with 403 upstream
-    expect(fetchMock.mock.calls[0]![1].headers.range).toBe("bytes=0-0");
-    expect(fetchMock.mock.calls[1]![1].headers.range).toBe("bytes=0-98");
-    expect(response.status()).toBe(206);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]![1].headers.range).toBeUndefined();
+    expect(response.status()).toBe(200);
+    expect(response.body()).toBe("\u0001\u0002\u0003");
   });
 
   it("resolves an open-ended media element range against the real size", async () => {
-    fetchMock
-      .mockResolvedValueOnce(
-        new Response(new Uint8Array([0]), {
-          status: 206,
-          headers: { "content-range": "bytes 0-0/100" },
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(new Uint8Array([1]), {
-          status: 206,
-          headers: { "content-type": "audio/mp4" },
-        }),
-      );
+    fetchMock.mockResolvedValueOnce(
+      new Response(new Uint8Array([1]), {
+        status: 206,
+        headers: {
+          "content-type": "audio/mp4",
+          "content-range": "bytes 0-262143/3433755",
+        },
+      }),
+    );
     const target = "https://rr1---sn-abc.googlevideo.com/videoplayback?id=1";
     const handle = createMediaRelay();
     const response = mockResponse();
@@ -191,27 +176,53 @@ describe("media relay", () => {
     );
     await response.finished;
 
-    expect(fetchMock.mock.calls[1]![1].headers.range).toBe("bytes=0-98");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]![1].headers.range).toBe("bytes=0-262143");
   });
 
-  it("probes a media url once and reuses its total for later ranges", async () => {
+  it("uses the size the player sent and never probes", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(new Uint8Array([1]), {
+        status: 206,
+        headers: { "content-type": "audio/webm" },
+      }),
+    );
+    const target =
+      "https://rr1---sn-abc.googlevideo.com/videoplayback?id=sized";
+    const handle = createMediaRelay();
+
+    const open = mockResponse();
+    await handle(
+      mockRequest(`/__media?url=${encodeURIComponent(target)}&len=3433755`, {
+        headers: { range: "bytes=0-" },
+      }),
+      open.res,
+    );
+    await open.finished;
+
+    // one window the size already fits, and no probe request
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]![1].headers.range).toBe("bytes=0-1048575");
+  });
+
+  it("reuses the size an answer reported for later open-ended ranges", async () => {
     fetchMock
-      .mockResolvedValueOnce(
-        new Response(new Uint8Array([0]), {
-          status: 206,
-          headers: { "content-range": "bytes 0-0/5000" },
-        }),
-      )
       .mockResolvedValueOnce(
         new Response(new Uint8Array([1]), {
           status: 206,
-          headers: { "content-type": "audio/webm" },
+          headers: {
+            "content-type": "audio/webm",
+            "content-range": "bytes 0-262143/3433755",
+          },
         }),
       )
       .mockResolvedValueOnce(
         new Response(new Uint8Array([2]), {
           status: 206,
-          headers: { "content-type": "audio/webm" },
+          headers: {
+            "content-type": "audio/webm",
+            "content-range": "bytes 262144-1310719/3433755",
+          },
         }),
       );
     const target =
@@ -230,41 +241,91 @@ describe("media relay", () => {
     const second = mockResponse();
     await handle(
       mockRequest(`/__media?url=${encodeURIComponent(target)}`, {
-        headers: { range: "bytes=1000-" },
+        headers: { range: "bytes=262144-" },
       }),
       second.res,
     );
     await second.finished;
 
-    // probe + first range + second range, with no second probe
-    expect(fetchMock).toHaveBeenCalledTimes(3);
-    expect(fetchMock.mock.calls[2]![1].headers.range).toBe("bytes=1000-4998");
+    // first window + one 1 MiB window, with no probe
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1]![1].headers.range).toBe(
+      "bytes=262144-1310719",
+    );
   });
 
-  it("probes again once the cached total is cleared", async () => {
-    const probe = () =>
-      new Response(new Uint8Array([0]), {
-        status: 206,
-        headers: { "content-range": "bytes 0-0/5000" },
-      });
-    fetchMock.mockImplementation(async () => probe());
-    const target =
-      "https://rr1---sn-abc.googlevideo.com/videoplayback?id=cache2";
-    const handle = createMediaRelay();
-
-    for (let i = 0; i < 2; i++) {
-      const response = mockResponse();
-      await handle(
-        mockRequest(`/__media?url=${encodeURIComponent(target)}`, {
-          headers: { range: "bytes=0-100" },
+  it("learns the size and retries when a guessed window runs past a short object", async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response(null, { status: 403 }))
+      .mockResolvedValueOnce(
+        new Response(new Uint8Array([0]), {
+          status: 206,
+          headers: { "content-range": "bytes 0-0/100" },
         }),
-        response.res,
+      )
+      .mockResolvedValueOnce(
+        new Response(new Uint8Array([1]), {
+          status: 206,
+          headers: {
+            "content-type": "audio/mp4",
+            "content-range": "bytes 0-98/100",
+          },
+        }),
       );
-      await response.finished;
-      clearMediaRelayTotalCache();
-    }
+    const target =
+      "https://rr1---sn-abc.googlevideo.com/videoplayback?id=short";
+    const handle = createMediaRelay();
+    const response = mockResponse();
 
-    expect(fetchMock).toHaveBeenCalledTimes(4);
+    await handle(
+      mockRequest(`/__media?url=${encodeURIComponent(target)}`, {
+        headers: { range: "bytes=0-" },
+      }),
+      response.res,
+    );
+    await response.finished;
+
+    expect(fetchMock.mock.calls[0]![1].headers.range).toBe("bytes=0-262143");
+    expect(fetchMock.mock.calls[1]![1].headers.range).toBe("bytes=0-0");
+    expect(fetchMock.mock.calls[2]![1].headers.range).toBe("bytes=0-98");
+    expect(response.status()).toBe(206);
+  });
+
+  it("retries with the real size when the size the player declared is stale", async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response(null, { status: 403 }))
+      .mockResolvedValueOnce(
+        new Response(new Uint8Array([0]), {
+          status: 206,
+          headers: { "content-range": "bytes 0-0/100" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(new Uint8Array([1]), {
+          status: 206,
+          headers: {
+            "content-type": "audio/mp4",
+            "content-range": "bytes 0-98/100",
+          },
+        }),
+      );
+    const target =
+      "https://rr1---sn-abc.googlevideo.com/videoplayback?id=stale";
+    const handle = createMediaRelay();
+    const response = mockResponse();
+
+    await handle(
+      mockRequest(`/__media?url=${encodeURIComponent(target)}&len=50`, {
+        headers: { range: "bytes=0-" },
+      }),
+      response.res,
+    );
+    await response.finished;
+
+    expect(fetchMock.mock.calls[0]![1].headers.range).toBe("bytes=0-48");
+    expect(fetchMock.mock.calls[1]![1].headers.range).toBe("bytes=0-0");
+    expect(fetchMock.mock.calls[2]![1].headers.range).toBe("bytes=0-98");
+    expect(response.status()).toBe(206);
   });
 
   it("forwards an explicit start/end window from the chunked downloader", async () => {

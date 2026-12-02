@@ -1,4 +1,4 @@
-// web build: assets/index.web-xaAKzdXL.js
+// web build: assets/index.web-BKH6LHYW.js
 /**
  * Freebuff Sites worker for the browser build.
  *
@@ -23,7 +23,17 @@ const API_USER_AGENT =
 const API_PREFIX = "/__liner";
 const MEDIA_PREFIX = "/__media";
 const YT_PREFIX = "/__yt";
-const UPSTREAM_CHUNK_BYTES = 256 * 1024;
+// A bounded ask from the player is passed through as it is, up to this cap.
+// Capping every request at 256 KiB turned one 1 MiB ask into four round trips
+// and gave playback a 256 KiB lead, which is what stalled the buffer.
+const UPSTREAM_RANGE_MAX_BYTES = 4 * 1024 * 1024;
+// An open-ended ask (`bytes=0-`, which every media element opens with) is
+// served in these windows once the object's size is known.
+const OPEN_RANGE_BYTES = 1024 * 1024;
+// Before the size is known, guess a window that fits any audio file. A guess
+// that runs past the end is refused, and the handler probes the size once and
+// retries, so only a short clip pays for that probe.
+const GUESS_RANGE_BYTES = 256 * 1024;
 
 const HOP_BY_HOP = new Set([
   "connection",
@@ -383,14 +393,11 @@ function rememberTotal(key, total) {
   }
 }
 
-async function contentTotal(target, offset) {
+async function contentTotal(target, offset, force = false) {
   const key = target.toString();
-  const cached = totalCache.get(key);
-  if (cached && Date.now() - cached.at < TOTAL_CACHE_TTL_MS) {
-    // refresh insertion order so the limit evicts the least recently used URL
-    totalCache.delete(key);
-    totalCache.set(key, cached);
-    return cached.total;
+  if (!force) {
+    const cached = cachedTotal(target);
+    if (cached !== null) return cached;
   }
 
   try {
@@ -413,14 +420,68 @@ async function contentTotal(target, offset) {
   }
 }
 
-async function upstreamRange(target, requested) {
-  const parsed = requested ? ANY_RANGE.exec(requested.trim()) : null;
-  const start = parsed ? Number(parsed[1]) : 0;
-  const total = await contentTotal(target, start);
-  const cap = total
-    ? Math.min(total - 2, start + UPSTREAM_CHUNK_BYTES - 1)
-    : start + UPSTREAM_CHUNK_BYTES - 1;
-  return `bytes=${start}-${Math.max(start, cap)}`;
+function parseRequestedRange(header) {
+  const parsed = header ? ANY_RANGE.exec(header.trim()) : null;
+  if (!parsed) return { start: 0, end: null };
+  return {
+    start: Number(parsed[1]),
+    end: parsed[2] ? Number(parsed[2]) : null,
+  };
+}
+
+function cachedTotal(target) {
+  const key = target.toString();
+  const cached = totalCache.get(key);
+  if (!cached) return null;
+  if (Date.now() - cached.at >= TOTAL_CACHE_TTL_MS) {
+    totalCache.delete(key);
+    return null;
+  }
+  // refresh insertion order so the limit evicts the least recently used URL
+  totalCache.delete(key);
+  totalCache.set(key, cached);
+  return cached.total;
+}
+
+/**
+ * What the relay knows about the object's size: a size an earlier answer or
+ * probe observed, or the value the player sent with the url (its player
+ * response carries it). An observed size wins: `content-range` comes from the
+ * object itself, while a player response can be stale, and a wrong value must
+ * not cap every later window short. Null means this request must discover it.
+ */
+function knownTotal(target, declared) {
+  const observed = cachedTotal(target);
+  if (observed !== null) return observed;
+  if (declared !== null) {
+    const size = Number(declared);
+    if (Number.isFinite(size) && size > 0 && size <= 2 ** 40) return size;
+  }
+  return null;
+}
+
+function plannedRange(requested, total) {
+  const start = requested.start;
+  const lastByte = total !== null ? Math.max(start, total - 2) : null;
+  const wanted = requested.end !== null ? requested.end - start : null;
+  const windowEnd =
+    wanted !== null && wanted >= 0
+      ? start + Math.min(wanted, UPSTREAM_RANGE_MAX_BYTES - 1)
+      : start + (total !== null ? OPEN_RANGE_BYTES : GUESS_RANGE_BYTES) - 1;
+  // A range that runs to the final byte is treated as a whole-file download
+  // and refused, so keep one byte in reserve; the player reads the real total
+  // from `content-range` and asks for the next window itself.
+  const end = lastByte !== null ? Math.min(windowEnd, lastByte) : windowEnd;
+  return `bytes=${start}-${Math.max(start, end)}`;
+}
+
+function responseTotal(response) {
+  const total = CONTENT_RANGE_TOTAL.exec(
+    response.headers.get("content-range") ?? "",
+  )?.[1];
+  if (!total) return null;
+  const size = Number(total);
+  return Number.isFinite(size) ? size : null;
 }
 
 /**
@@ -547,13 +608,22 @@ async function handleMedia(request, url) {
   const method = request.method === "HEAD" ? "HEAD" : "GET";
   const start = url.searchParams.get("start");
   const end = url.searchParams.get("end");
+  const explicitStart = start !== null ? Number(start) : Number.NaN;
+  const explicitEnd = end !== null ? Number(end) : Number.NaN;
+  const requested =
+    Number.isFinite(explicitStart) && Number.isFinite(explicitEnd)
+      ? { start: explicitStart, end: explicitEnd }
+      : parseRequestedRange(request.headers.get("range"));
+  const declaredLength = url.searchParams.get("len");
+  let total = knownTotal(parsed, declaredLength);
+  // A caller that asked for no bytes at all wants the whole object. Only the
+  // player sends a range; the HLS downloader and the import fetches do not.
+  const rangeRequested =
+    request.headers.get("range") !== null ||
+    start !== null ||
+    declaredLength !== null;
   const headers = new Headers({ "accept-encoding": "identity" });
-  headers.set(
-    "range",
-    start !== null && end !== null
-      ? `bytes=${start}-${end}`
-      : await upstreamRange(parsed, request.headers.get("range")),
-  );
+  if (rangeRequested) headers.set("range", plannedRange(requested, total));
   const ifRange = request.headers.get("if-range");
   if (ifRange) headers.set("if-range", ifRange);
 
@@ -566,6 +636,33 @@ async function handleMedia(request, url) {
       message: String(error),
     });
   }
+
+  if (rangeRequested && (upstream.status === 403 || upstream.status === 416)) {
+    // The window did not fit the object: a guessed one ran past the end, or the
+    // size the player declared was stale. Learn the real size once and ask
+    // again inside it.
+    const probed = await contentTotal(parsed, requested.start, true);
+    if (probed !== null) {
+      total = probed;
+      const retryHeaders = new Headers(headers);
+      retryHeaders.set("range", plannedRange(requested, total));
+      await upstream.body?.cancel().catch(() => undefined);
+      try {
+        upstream = await fetch(parsed, {
+          method,
+          headers: retryHeaders,
+          redirect: "follow",
+        });
+      } catch {
+        // the retry failed; report what the first attempt said
+      }
+    }
+  }
+
+  // Every answer carries the object's size; remembering it means no later
+  // request for this url has to probe for it.
+  const reported = responseTotal(upstream);
+  if (reported !== null) rememberTotal(parsed.toString(), reported);
 
   const out = new Headers(corsHeaders());
   for (const name of LOGGED_MEDIA_HEADERS) {

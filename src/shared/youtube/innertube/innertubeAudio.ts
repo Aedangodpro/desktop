@@ -129,8 +129,11 @@ export async function resolveDirectAudioStream(
   let profilesTried = 0;
   let profilesRefused = 0;
   let refusalNotified = false;
+  // Once one path has answered, the other is background work and must not
+  // start a fallback hedge for a track that is already playing.
+  let settled = false;
   const noteRefusal = (error: unknown) => {
-    if (refusalNotified || !isPlaybackRefused(error)) return;
+    if (settled || refusalNotified || !isPlaybackRefused(error)) return;
     refusalNotified = true;
     options.onFirstRefusal?.();
   };
@@ -143,53 +146,97 @@ export async function resolveDirectAudioStream(
     options.profiles ??
     (IS_WEB_TARGET ? WEB_PLAYBACK_PROFILES : PLAYBACK_PROFILES)
   ).filter((profile) => !IS_WEB_TARGET || !profile.requiresJsPlayer);
-  if (webRemixAllowed && Date.now() >= webRemixRetryAt) {
-    const stream = await resolveViaWebRemix(
-      videoId,
-      options,
-      failures,
-      noteRefusal,
-    );
-    if (stream) return stream;
-  } else if (webRemixAllowed) {
-    failures.push(`WEB_REMIX paused: ${lastWebRemixError}`);
-  }
-  for (const profile of orderedProfiles(profiles)) {
-    profilesTried += 1;
-    markStartupStage("youtube:profile", profile.clientName);
-    try {
-      const stream = await resolveWithProfile(videoId, profile, options);
-      lastWorkingProfile = profile;
-      return stream;
-    } catch (error) {
-      if (options.signal?.aborted) throw error;
-      noteRefusal(error);
-      // A bot-check playability refusal is as much a network refusal as a 403
-      // on the stream URL: both mean another upload would be refused too.
-      if (isPlaybackRefused(error)) profilesRefused += 1;
-      failures.push(
-        `${profile.clientName}: ${error instanceof Error ? error.message : String(error)}`,
+
+  // The two paths answer different problems and neither implies the other: the
+  // token path survives a bot-checked address, while the app clients need no
+  // token and answer sooner when the address is clean. Running them one after
+  // the other made the first play of a session wait for the token mint —
+  // seconds on a cold page — before the faster clients were asked at all.
+  // They now run side by side and the first stream wins.
+  const race = new AbortController();
+  const candidates: Promise<ResolvedAudioStream>[] = [];
+  if (webRemixAllowed) {
+    if (Date.now() >= webRemixRetryAt) {
+      candidates.push(
+        resolveViaWebRemix(videoId, options, failures, noteRefusal).then(
+          (stream) => {
+            if (!stream) throw new Error("WEB_REMIX returned no stream");
+            return stream;
+          },
+        ),
       );
+    } else {
+      failures.push(`WEB_REMIX paused: ${lastWebRemixError}`);
     }
   }
-  if (profilesTried > 0 && profilesRefused === profilesTried) {
-    markStartupStage("youtube:all_refused", String(profilesTried));
-    throw new InnertubeError(
-      `${STREAMS_REFUSED_MESSAGE} (${failures.join("; ")}).`,
-      403,
+
+  let sweepError: unknown = null;
+  const sweep = (async (): Promise<ResolvedAudioStream> => {
+    const signal = options.signal
+      ? AbortSignal.any([options.signal, race.signal])
+      : race.signal;
+    for (const profile of orderedProfiles(profiles)) {
+      profilesTried += 1;
+      markStartupStage("youtube:profile", profile.clientName);
+      try {
+        const stream = await resolveWithProfile(videoId, profile, {
+          ...options,
+          signal,
+        });
+        lastWorkingProfile = profile;
+        return stream;
+      } catch (error) {
+        if (signal.aborted) throw error;
+        noteRefusal(error);
+        // A bot-check playability refusal is as much a network refusal as a 403
+        // on the stream URL: both mean another upload would be refused too.
+        if (isPlaybackRefused(error)) profilesRefused += 1;
+        failures.push(
+          `${profile.clientName}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+    if (profilesTried > 0 && profilesRefused === profilesTried) {
+      sweepError = new InnertubeError(
+        `${STREAMS_REFUSED_MESSAGE} (${failures.join("; ")}).`,
+        403,
+      );
+      throw sweepError;
+    }
+    if (IS_WEB_TARGET) {
+      // A browser cannot sign in to YouTube, so the bot-check reason would send
+      // the listener to a wall the page cannot cross. Report a plain failure;
+      // the player then skips instead of pausing on a sign-in prompt.
+      sweepError = new InnertubeError(
+        "This track cannot be played in this browser right now.",
+        403,
+      );
+      throw sweepError;
+    }
+    sweepError = new InnertubeError(
+      `Direct audio resolution failed (${failures.join("; ")}).`,
+      502,
     );
+    throw sweepError;
+  })();
+  candidates.push(sweep);
+
+  try {
+    const stream = await Promise.any(candidates);
+    settled = true;
+    race.abort();
+    return stream;
+  } catch (aggregate) {
+    settled = true;
+    race.abort();
+    // Only a run that ended refused should report a refusal; the sweep may also
+    // have been stopped because the token path won.
+    if (
+      sweepError instanceof Error &&
+      sweepError.message.startsWith(STREAMS_REFUSED_MESSAGE)
+    )
+      markStartupStage("youtube:all_refused", String(profilesTried));
+    if (sweepError) throw sweepError;
+    throw aggregate instanceof AggregateError ? aggregate.errors[0] : aggregate;
   }
-  if (IS_WEB_TARGET) {
-    // A browser cannot sign in to YouTube, so the bot-check reason would send
-    // the listener to a wall the page cannot cross. Report a plain failure;
-    // the player then skips instead of pausing on a sign-in prompt.
-    throw new InnertubeError(
-      "This track cannot be played in this browser right now.",
-      403,
-    );
-  }
-  throw new InnertubeError(
-    `Direct audio resolution failed (${failures.join("; ")}).`,
-    502,
-  );
 }

@@ -8,6 +8,7 @@ import type { Track } from "@/shared/types";
 import { markLinerStreamFailed } from "@/shared/media/liner/linerPlayback";
 import { isLocalTrackId } from "@/shared/media/local";
 import { IS_WEB_TARGET } from "@/shared/config/runtimeTarget";
+import { noteRefusedSource } from "@/web/proxyUrls";
 import { isSavedTrack } from "@/shared/media/saved";
 import { pitchShifter } from "./pitchShifter";
 import { FLAT_EQ, isEqActive } from "./equalizer";
@@ -513,6 +514,10 @@ export class PlayerRuntime {
       log("red", "audio", `error (code ${code}): ${message}`);
       markStartupStage("audio:error", String(code ?? "unknown"));
       finishStartupRun("audio_error");
+      // A direct presigned R2 source is an optimization; if the element refuses
+      // it, every later play in this session goes back through the relay.
+      const directR2Failure =
+        IS_WEB_TARGET && noteRefusedSource(audioEl.currentSrc);
 
       const isDecode =
         code ===
@@ -534,7 +539,9 @@ export class PlayerRuntime {
 
       if (this.attachedFromLiner) {
         this.attachedFromLiner = false;
-        markLinerStreamFailed(`media error ${code}`);
+        // A refused direct url is a header problem, not a missing object: the
+        // relayed path is still good, so the lookup must not be paused.
+        if (!directR2Failure) markLinerStreamFailed(`media error ${code}`);
       }
 
       if (this.activeBlobUrl) {

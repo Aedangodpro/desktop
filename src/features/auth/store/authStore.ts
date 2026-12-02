@@ -9,6 +9,7 @@ import {
   type PublicUser,
   type UpdateProfileInput,
 } from "@/shared/api";
+import { getSessionExpiryMs } from "@/shared/api/auth-session";
 import { playerEngine } from "@/features/player";
 import { queryCache } from "@/shared/cache/queryCache";
 import { clearScreenCache } from "@/shared/cache/screenCache";
@@ -29,11 +30,35 @@ export type AuthState = {
   logout: () => Promise<void>;
 };
 
+let tokenRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Refresh the access token while the app is idle. `getValidAccessToken` also
+ * does it lazily, but inside the first call that needs the token: when that
+ * call is the presign for a track, a refresh adds its whole round trip to the
+ * start of the song — the one start that feels slow for no visible reason.
+ * Doing it ahead of the 2-minute window keeps that wait off the play path; a
+ * failed refresh just retries a minute later.
+ */
+function scheduleTokenRefresh(): void {
+  if (tokenRefreshTimer !== null) clearTimeout(tokenRefreshTimer);
+  tokenRefreshTimer = null;
+  const session = getAuthSession();
+  const expiresAt = getSessionExpiryMs(session);
+  if (!session?.refreshToken || expiresAt === null) return;
+  const delay = Math.max(60_000, expiresAt - Date.now() - 150_000);
+  tokenRefreshTimer = setTimeout(() => {
+    tokenRefreshTimer = null;
+    void refreshAuthSession().finally(scheduleTokenRefresh);
+  }, delay);
+}
+
 export const useAuthStore = create<AuthState>((set) => ({
   status: "initializing",
   user: null,
   initialize: async () => {
     const stored = getAuthSession();
+    if (stored) scheduleTokenRefresh();
     if (!stored) {
       set({ status: "anonymous", user: null });
       return;
@@ -107,6 +132,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   login: async (email, password) => {
     const result = await api.login(email, password);
     set({ status: "authenticated", user: result.user });
+    scheduleTokenRefresh();
     if (typeof window !== "undefined") {
       window.dispatchEvent(new Event("library:changed"));
     }
@@ -114,6 +140,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   register: async (email, password, username, displayName) => {
     const result = await api.register(email, password, username, displayName);
     set({ status: "authenticated", user: result.user });
+    scheduleTokenRefresh();
     if (typeof window !== "undefined") {
       window.dispatchEvent(new Event("library:changed"));
     }
@@ -130,6 +157,8 @@ export const useAuthStore = create<AuthState>((set) => ({
     return updated;
   },
   logout: async () => {
+    if (tokenRefreshTimer !== null) clearTimeout(tokenRefreshTimer);
+    tokenRefreshTimer = null;
     await clearPlayback();
     try {
       window.linerElectron?.closeOverlay?.();

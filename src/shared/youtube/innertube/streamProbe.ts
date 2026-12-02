@@ -53,7 +53,7 @@ export async function assertStreamReachable(
   // A `range` query param is not a Range request: googlevideo answers a plain
   // GET with `403`, and on web the param would land on the relay url instead of
   // the media url. The header is what both hosts actually honour.
-  const response = await fetch(mediaProxyUrl(url), {
+  const response = await fetch(mediaProxyUrl(url, false, contentLength), {
     signal,
     headers: { range: `bytes=${offset}-${offset}` },
   });

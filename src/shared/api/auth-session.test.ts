@@ -150,6 +150,32 @@ describe("session expiry", () => {
     );
   });
 
+  it("does not sign the user back in when the refresh lands after a sign-out", async () => {
+    session.setAuthSession(
+      tokens({ accessTokenExpiresAt: Date.now() + 60_000 }),
+    );
+    let settle!: (response: Response) => void;
+    fetchMock.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        settle = resolve;
+      }),
+    );
+
+    const pending = session.refreshAuthSession();
+    await session.clearAuthSession();
+    settle(
+      json({
+        accessToken: "access-2",
+        refreshToken: "refresh-2",
+        accessTokenExpiresAt: Date.now() + 3_600_000,
+      }),
+    );
+
+    await expect(pending).resolves.toBeNull();
+    expect(session.getAuthSession()).toBeNull();
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
   it("keeps the session when a refresh fails transiently", async () => {
     session.setAuthSession(
       tokens({ accessTokenExpiresAt: Date.now() + 60_000 }),

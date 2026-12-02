@@ -163,9 +163,9 @@ export interface LinerProbeResult {
   totalMs: number;
   stream?: LinerAudioStream;
   /**
-   * First-byte probe of the presigned object (through `/__media` on web). Null
-   * when the host refuses a page fetch, which is the expected desktop result
-   * if presigned R2 does not send CORS headers.
+   * First-byte probe of the presigned object, direct on web while the R2 host
+   * answers CORS (`mediaProxyUrl` decides). Null when both the direct and the
+   * relayed fetch were refused.
    */
   mediaTtfbMs?: number | null;
   mediaStatus?: number;
@@ -227,10 +227,13 @@ export async function probeLinerPlayback(
     if (stream?.url) {
       const mediaStarted = performance.now();
       try {
-        const probe = await fetch(mediaProxyUrl(stream.url), {
-          headers: { range: "bytes=0-0" },
-          signal: timeout,
-        });
+        const probe = await fetch(
+          mediaProxyUrl(stream.url, false, stream.size),
+          {
+            headers: { range: "bytes=0-0" },
+            signal: timeout,
+          },
+        );
         await probe.body?.cancel().catch(() => undefined);
         result.mediaTtfbMs = Math.round(performance.now() - mediaStarted);
         result.mediaStatus = probe.status;

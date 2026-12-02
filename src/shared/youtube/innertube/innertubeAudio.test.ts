@@ -246,9 +246,14 @@ describe("resolveDirectAudioStream", () => {
     const stream = await resolveDirectAudioStream("dQw4w9WgXcQ");
 
     expect(stream.url).toBe(webUrl);
-    expect(playerCalls(fetchSpy)).toHaveLength(0);
-    const probeHeaders = (fetchSpy.mock.calls[0][1] as RequestInit | undefined)
-      ?.headers as Record<string, string> | undefined;
+    // the app clients are asked at the same time now, so a player request may
+    // be in flight; the web stream is the one that was probed and returned
+    const webProbe = fetchSpy.mock.calls.find(([url]) =>
+      String(url).includes("c=WEB_REMIX"),
+    );
+    expect(webProbe).toBeDefined();
+    const probeHeaders = (webProbe![1] as RequestInit | undefined)?.headers as
+      Record<string, string> | undefined;
     const probeRange = probeHeaders?.range;
     expect(
       Number(probeRange?.replace("bytes=", "").split("-")[0]),

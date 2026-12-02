@@ -424,13 +424,17 @@ async function resolveYoutubeTrack(
   return resolveYoutubeVideoWithStandIn(track, videoId, progressive, signal);
 }
 
-// A browser cannot load googlevideo or presigned R2 urls directly: neither host
-// sends CORS headers, and the element uses `crossorigin` for the effects graph.
-// Everything playable is routed through the same-origin relay instead.
+// A browser cannot load googlevideo directly (no CORS, and Innertube refuses
+// the preflight), so everything googlevideo serves goes through the relay. A
+// presigned R2 object does answer a page fetch, so `mediaProxyUrl` keeps it
+// direct unless a refused source has switched this session back to the relay.
 function withWebMediaProxy(stream: PlaybackStream): PlaybackStream {
   if (!IS_WEB_TARGET) return stream;
   if (!("url" in stream) || !stream.url) return stream;
-  return { ...stream, url: mediaProxyUrl(stream.url) };
+  return {
+    ...stream,
+    url: mediaProxyUrl(stream.url, false, stream.contentLength),
+  };
 }
 
 export async function resolvePlaybackStream(

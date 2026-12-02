@@ -273,6 +273,10 @@ async function refreshHere(current: AuthTokens): Promise<AuthTokens | null> {
 
     if (response.ok) {
       const next = (await response.json()) as AuthTokens;
+      // Signed out (or into another account) while this refresh was in flight:
+      // writing it back would quietly sign that user in again. The idle refresh
+      // timer makes this window reachable, so it is checked, not assumed.
+      if (getAuthSession()?.refreshToken !== current.refreshToken) return null;
       const merged: AuthTokens = {
         ...current,
         ...next,
