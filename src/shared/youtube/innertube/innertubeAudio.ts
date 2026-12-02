@@ -82,6 +82,9 @@ async function resolveViaWebRemix(
       );
     }
   }
+  // An abort means the other path won, or the caller left; it is not a
+  // WEB_REMIX failure to count towards the cooldown.
+  if (options.signal?.aborted) throw new Error("WEB_REMIX cancelled");
   webRemixFailures += 1;
   if (webRemixFailures >= WEB_REMIX_FAILURES_BEFORE_COOLDOWN) {
     webRemixRetryAt = Date.now() + WEB_REMIX_COOLDOWN_MS;
@@ -154,8 +157,9 @@ export async function resolveDirectAudioStream(
   // seconds on a cold page — before the faster clients were asked at all.
   // They now run side by side and the first stream wins.
   const race = new AbortController();
-  // Both paths see the abort, so the one that loses is cancelled instead of
-  // finishing its mint and probe for a track that is already playing.
+  // Both paths see the abort, so the loser stops its remaining requests and
+  // its stream probe instead of finishing them for an already-playing track.
+  // The token mint itself takes no signal; only what follows it is cancelled.
   const signal = options.signal
     ? AbortSignal.any([options.signal, race.signal])
     : race.signal;
