@@ -102,6 +102,9 @@ describe("home My Wave card", () => {
 
     expect(mounted.host.textContent).toContain("My Wave");
     expect(mounted.host.textContent).toContain("Seed Track");
+    const rings = mounted.host.querySelectorAll('[data-wave-ring="true"]');
+    expect(rings).toHaveLength(1);
+    expect(rings[0]?.getAttribute("aria-hidden")).toBe("true");
     const button = startButton(mounted.host);
     expect(button).toBeDefined();
 

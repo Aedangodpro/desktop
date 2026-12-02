@@ -402,7 +402,7 @@ function CollectionContent() {
                   actions={
                     <>
                       <Button
-                        variant="primary"
+                        variant="brand"
                         onClick={handlePlayAll}
                         disabled={!data || data.tracks.length === 0}
                         className={`${HERO_BUTTON_CLASS} px-[22px]`}

@@ -1,6 +1,7 @@
 export { default as Button, type ButtonProps } from "./Button";
 export { default as Dialog, type DialogProps } from "./Dialog";
 export { default as IconBadge, type IconBadgeProps } from "./IconBadge";
+export { default as LinerMark, type LinerMarkProps } from "./LinerMark";
 export {
   default as AccountCard,
   accountCardActionClassName,

@@ -1,4 +1,4 @@
-import { textColorForAccent, type WallpaperPalette } from "./wallpaperPalette";
+import type { WallpaperPalette } from "./wallpaperPalette";
 
 const PALETTE_TOKENS = [
   "--accent-primary",
@@ -6,16 +6,16 @@ const PALETTE_TOKENS = [
   "--accent-tertiary",
   "--wallpaper-tint",
   "--wallpaper-glow",
-  // Primary buttons follow the wallpaper too. The label is derived from the
-  // accent at apply time so palettes saved before the label existed still work.
-  "--btn-primary-bg",
-  "--btn-primary-text",
 ] as const;
 
 /**
  * The palette lives on the document root rather than in React state so the
- * whole UI (accents, active states, the wallpaper layer) recolours at once,
- * and so a stored palette can be applied before the app mounts.
+ * wallpaper layer and its contextual accents recolour at once, and so a
+ * stored palette can be applied before the app mounts.
+ *
+ * The brand tokens (`--brand-*`) and the primary-button pair are deliberately
+ * not written here: the mark and every play control keep the fixed brand
+ * colour whatever wallpaper is chosen.
  */
 export function applyWallpaperTokens(
   id: string | null,
@@ -38,16 +38,4 @@ export function applyWallpaperTokens(
   root.style.setProperty("--accent-tertiary", palette.accentFaint);
   root.style.setProperty("--wallpaper-tint", palette.tint);
   root.style.setProperty("--wallpaper-glow", palette.glow);
-  // Derive the label instead of trusting a stored field: existing wallpapers
-  // were saved before `onAccent` existed and would otherwise inherit a theme
-  // label that may not contrast with the accent fill.
-  const buttonText = textColorForAccent(palette.accent);
-  if (buttonText) {
-    root.style.setProperty("--btn-primary-bg", palette.accent);
-    root.style.setProperty("--btn-primary-text", buttonText);
-  } else {
-    // Do not leave an older palette's button pair behind a new accent.
-    root.style.removeProperty("--btn-primary-bg");
-    root.style.removeProperty("--btn-primary-text");
-  }
 }

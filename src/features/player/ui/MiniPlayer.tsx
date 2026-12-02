@@ -37,18 +37,10 @@ import { TimelineSlider, formatPlaybackTime } from "./TimelineSlider";
 import { Visualizer } from "./Visualizer";
 import { useTheme } from "next-themes";
 import { useCoverReady, CoverImage } from "@/features/covers";
-import { useAlbumPalette, type AlbumSurface } from "../hooks/useAlbumPalette";
 import { ArtistAvatar, ArtistLink } from "@/features/artist";
 import { isLocalTrackId } from "@/shared/media/local";
 import DropdownMenu from "@/shared/ui/DropdownMenu";
 import { useSongMenuItems } from "../hooks/useSongMenuItems";
-
-const ACCENT_LIGHT = "rgb(23, 23, 23)";
-const ACCENT_DARK = "rgb(255, 255, 255)";
-
-function defaultAccentFor(isLight: boolean): string {
-  return isLight ? ACCENT_LIGHT : ACCENT_DARK;
-}
 
 interface VolumeSliderProps {
   accentColor: string;
@@ -172,16 +164,11 @@ function MiniPlayer({
   const miniPlayerStyle = usePlayerStore((state) => state.miniPlayerStyle);
   const usesRoundedStyle = !embedded && miniPlayerStyle === "rounded";
   const coverUrl = player.currentTrack?.coverUrl || "";
-  // One palette for the whole player: the dock asks for the surface it is
-  // actually painted on, so a light dock gets a dark accent rather than a
-  // light-tuned colour copied from the fullscreen player. This replaces the
-  // dock's own 64×64 extractor, which was uncached and duplicated the sample.
-  const albumSurface: AlbumSurface = isLight ? "dock-light" : "dock-dark";
-  const albumPalette = useAlbumPalette(coverUrl || undefined, albumSurface);
-  const accentColorSolid = albumPalette?.accent ?? defaultAccentFor(isLight);
-  const accentInk =
-    albumPalette?.accentInk ?? (isLight ? "#ffffff" : "#0a0a0a");
-  const coverGlow = albumPalette?.glow;
+  // The bar is chrome, not artwork: its controls keep the fixed brand accent
+  // instead of following the current cover or wallpaper palette. Thin strokes
+  // take the light-surface variant of the brand tone; the filled play button
+  // below stays exactly #dcf4ca in both themes.
+  const accentColorSolid = "var(--brand-stroke)";
 
   const [speedOpen, setSpeedOpen] = useState(false);
   const [speedPopupStyle, setSpeedPopupStyle] = useState<React.CSSProperties>(
@@ -433,11 +420,6 @@ function MiniPlayer({
               className={`relative h-[48px] w-[48px] shrink-0 overflow-hidden rounded-[8px] bg-bg-elevated cursor-pointer pointer-events-auto prevent-seek ${
                 coverUrl && !isCoverLoaded ? "animate-pulse" : ""
               }`}
-              style={
-                coverGlow
-                  ? { boxShadow: `0 10px 26px -14px ${coverGlow}` }
-                  : undefined
-              }
               onClick={onFullscreenOpen}
               onPointerDown={(e) => e.stopPropagation()}
             >
@@ -512,7 +494,7 @@ function MiniPlayer({
                 aria-label={isLiked ? "Unlike" : "Like"}
                 className={`${iconButtonClass} shrink-0 transition-colors duration-150 pointer-events-auto prevent-seek ${
                   isLiked
-                    ? "text-accent-primary"
+                    ? "text-brand-stroke"
                     : "text-text-secondary hover:text-text-primary"
                 }`}
                 onPointerDown={(e) => e.stopPropagation()}
@@ -530,6 +512,7 @@ function MiniPlayer({
               onPointerDown={(e) => e.stopPropagation()}
             >
               <Visualizer
+                key={isLight ? "light" : "dark"}
                 color={accentColorSolid}
                 className="h-[22px] w-[64px] shrink-0 opacity-80 @max-[1120px]:hidden"
               />
@@ -698,17 +681,10 @@ function MiniPlayer({
                 <button
                   type="button"
                   aria-label={isPlaying ? "Pause" : "Play"}
-                  className="inline-flex h-[38px] w-[38px] items-center justify-center rounded-full transition-all duration-150 ease-out hover:scale-105 active:scale-[0.96] border-none cursor-pointer shadow-sm"
+                  className="inline-flex h-[38px] w-[38px] items-center justify-center rounded-full bg-brand-accent text-brand-accent-ink ring-1 ring-brand-button-ring ring-inset transition-all duration-150 ease-out hover:scale-105 active:scale-[0.96] border-none cursor-pointer shadow-sm"
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={() => {
                     void playerEngine.togglePlayPause();
-                  }}
-                  style={{
-                    backgroundColor: accentColorSolid,
-                    // chosen by contrast against the final accent, never
-                    // inferred from the app theme
-                    color: accentInk,
-                    cursor: "pointer",
                   }}
                 >
                   {/* keep the morph icon mounted through the loading state
@@ -780,7 +756,7 @@ function MiniPlayer({
                     playerEngine.seek(pos, false, { fast: true })
                   }
                   size="xs"
-                  fillColor={accentColorSolid || undefined}
+                  fillColor={accentColorSolid}
                   trackBg={
                     isLight
                       ? "rgba(0, 0, 0, 0.10)"

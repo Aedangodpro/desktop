@@ -19,6 +19,21 @@ interface VisualizerProps {
   className?: string;
 }
 
+/**
+ * Canvas cannot read a custom property, so resolve a `var(--token)` colour
+ * once when the effect starts. The caller remounts the visualiser when the
+ * theme changes, which re-resolves it.
+ */
+function resolveCssColor(value: string): string {
+  const variable = value.match(/^var\((--[\w-]+)\)$/)?.[1];
+  if (!variable) return value;
+  return (
+    getComputedStyle(document.documentElement)
+      .getPropertyValue(variable)
+      .trim() || "#dcf4ca"
+  );
+}
+
 export const Visualizer = memo(function Visualizer({
   color,
   className,
@@ -72,6 +87,7 @@ export const Visualizer = memo(function Visualizer({
       if (audio) pitchShifter.attach(audio);
     }
 
+    const stroke = resolveCssColor(color);
     let analyser = pitchShifter.getAnalyser();
     let bins = analyser ? new Uint8Array(analyser.frequencyBinCount) : null;
     let acquireAttempts = 0;
@@ -110,7 +126,7 @@ export const Visualizer = memo(function Visualizer({
       const slotWidth = width / BARS;
       const gap = Math.max(1, slotWidth * 0.3);
       const barWidth = Math.max(1, slotWidth - gap);
-      context.fillStyle = color;
+      context.fillStyle = stroke;
 
       for (let bar = 0; bar < BARS; bar += 1) {
         const start = Math.floor((bar / BARS) * usableBins);

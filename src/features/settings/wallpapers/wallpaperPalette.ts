@@ -1,9 +1,4 @@
-import {
-  contrastRatio,
-  hslToRgb,
-  parseHslColor,
-  rgbToHsl,
-} from "@/shared/lib/color";
+import { rgbToHsl } from "@/shared/lib/color";
 
 export type WallpaperSwatches = [string, string, string];
 
@@ -128,27 +123,6 @@ function buildPalette(
 /** Quiet slate palette used when a wallpaper has no usable colour. */
 export function neutralWallpaperPalette(isDark: boolean): WallpaperPalette {
   return buildPalette(0.58, 0.18, 0.62, 0.14, isDark);
-}
-
-/**
- * Label colour for a surface filled with `accent`. Derived rather than stored:
- * palettes persisted before this existed (and any cached palette) still get a
- * readable button, and the answer is always the better of black or white —
- * every colour clears 4.5:1 against one of them.
- *
- * Returns null for a colour the HSL parser does not understand, so the caller
- * can leave the theme's button pair alone instead of guessing.
- */
-export function textColorForAccent(
-  accent: string,
-): "#000000" | "#ffffff" | null {
-  const parsed = parseHslColor(accent);
-  if (!parsed) return null;
-
-  const rgb = hslToRgb(parsed.hue, parsed.saturation, parsed.lightness);
-  return contrastRatio(rgb, [0, 0, 0]) >= contrastRatio(rgb, [255, 255, 255])
-    ? "#000000"
-    : "#ffffff";
 }
 
 interface HueBucket {

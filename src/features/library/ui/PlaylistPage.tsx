@@ -788,7 +788,7 @@ function LibraryPlaylistContent() {
                   actions={
                     <>
                       <Button
-                        variant="primary"
+                        variant="brand"
                         onClick={handlePlayAll}
                         disabled={currentTracks.length === 0}
                         className={`${HERO_BUTTON_CLASS} px-[22px]`}

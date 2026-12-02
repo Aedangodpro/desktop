@@ -124,7 +124,7 @@ export default function CachedTracksPage() {
             actions={
               <>
                 <Button
-                  variant="primary"
+                  variant="brand"
                   onClick={playAll}
                   disabled={empty}
                   className={`${HERO_BUTTON_CLASS} px-[22px]`}

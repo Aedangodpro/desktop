@@ -96,6 +96,10 @@ describe("My Wave", () => {
 
     expect(mounted.host.textContent).toContain("Seed Track");
     expect(mounted.host.textContent).toContain("Seeded from your library");
+    // The animated ring lives on the home card only.
+    expect(
+      mounted.host.querySelectorAll('[data-wave-ring="true"]'),
+    ).toHaveLength(0);
     const button = startButton(mounted.host);
     expect(button).toBeDefined();
 

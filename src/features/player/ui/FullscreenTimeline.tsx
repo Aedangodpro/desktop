@@ -3,9 +3,9 @@ import { usePlayerState } from "../hooks/usePlayerState";
 import { playerEngine } from "../engine/playerEngine";
 import { TimelineSlider, formatPlaybackTime } from "./TimelineSlider";
 
-// The player root defines --album-accent; when album colours are off (or this
-// timeline is used outside the player) it falls back to the wallpaper accent.
-const TIMELINE_FILL = "var(--album-accent, var(--accent-primary))";
+// The seek bar is chrome, so it keeps the fixed brand accent rather than the
+// current cover's colour. Fullscreen is always dark, so it uses the mint tone.
+const TIMELINE_FILL = "var(--brand-stroke)";
 
 export function FullscreenTimeline() {
   const player = usePlayerState();

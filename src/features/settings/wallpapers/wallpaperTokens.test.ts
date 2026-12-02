@@ -1,8 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  neutralWallpaperPalette,
-  textColorForAccent,
-} from "./wallpaperPalette";
+import { neutralWallpaperPalette } from "./wallpaperPalette";
 import { applyWallpaperTokens } from "./wallpaperTokens";
 
 const root = document.documentElement;
@@ -12,49 +9,42 @@ afterEach(() => {
 });
 
 describe("applyWallpaperTokens", () => {
-  it("paints primary buttons with the wallpaper palette", () => {
+  it("paints the contextual accents with the wallpaper palette", () => {
     const palette = neutralWallpaperPalette(true);
     applyWallpaperTokens("aurora-drift", palette);
 
     expect(root.dataset.wallpaper).toBe("on");
-    expect(root.style.getPropertyValue("--btn-primary-bg")).toBe(
+    expect(root.style.getPropertyValue("--accent-primary")).toBe(
       palette.accent,
     );
-    expect(root.style.getPropertyValue("--btn-primary-text")).toBe(
-      textColorForAccent(palette.accent),
+    expect(root.style.getPropertyValue("--accent-secondary")).toBe(
+      palette.accentSoft,
     );
+    expect(root.style.getPropertyValue("--accent-tertiary")).toBe(
+      palette.accentFaint,
+    );
+    expect(root.style.getPropertyValue("--wallpaper-tint")).toBe(palette.tint);
+    expect(root.style.getPropertyValue("--wallpaper-glow")).toBe(palette.glow);
   });
 
-  it("derives the label for a palette saved without one", () => {
-    // Shape of a palette already in localStorage: no button-label field.
-    const saved = {
-      ...neutralWallpaperPalette(false),
-      accent: "hsl(225, 88%, 45%)",
-    };
-    expect("onAccent" in saved).toBe(false);
-
-    applyWallpaperTokens("custom", saved);
-
-    expect(root.style.getPropertyValue("--btn-primary-bg")).toBe(saved.accent);
-    expect(root.style.getPropertyValue("--btn-primary-text")).toBe("#ffffff");
-  });
-
-  it("leaves the theme buttons alone when the accent is unreadable", () => {
-    applyWallpaperTokens("custom", {
-      ...neutralWallpaperPalette(true),
-      accent: "var(--missing-accent)",
-    });
+  it("never repaints brand or theme button tokens", () => {
+    applyWallpaperTokens("aurora-drift", neutralWallpaperPalette(false));
 
     expect(root.style.getPropertyValue("--btn-primary-bg")).toBe("");
     expect(root.style.getPropertyValue("--btn-primary-text")).toBe("");
+    expect(root.style.getPropertyValue("--brand-accent")).toBe("");
+    expect(root.style.getPropertyValue("--brand-stroke")).toBe("");
   });
 
-  it("removes the button override when the wallpaper is cleared", () => {
+  it("removes every override when the wallpaper is cleared", () => {
     applyWallpaperTokens("aurora-drift", neutralWallpaperPalette(false));
     applyWallpaperTokens(null);
 
     expect(root.dataset.wallpaper).toBeUndefined();
-    expect(root.style.getPropertyValue("--btn-primary-bg")).toBe("");
-    expect(root.style.getPropertyValue("--btn-primary-text")).toBe("");
+    expect(root.style.getPropertyValue("--accent-primary")).toBe("");
+    expect(root.style.getPropertyValue("--accent-secondary")).toBe("");
+    expect(root.style.getPropertyValue("--accent-tertiary")).toBe("");
+    expect(root.style.getPropertyValue("--wallpaper-tint")).toBe("");
+    expect(root.style.getPropertyValue("--wallpaper-glow")).toBe("");
   });
 });

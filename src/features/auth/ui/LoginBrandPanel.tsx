@@ -1,6 +1,5 @@
-import { MenuSelect } from "@/shared/ui";
+import { LinerMark, MenuSelect } from "@/shared/ui";
 import { useTranslation, LOCALE_OPTIONS } from "@/languages";
-import logo from "@/assets/logo.svg";
 import loginMark from "@/assets/login-mark.svg";
 
 export interface LoginBrandPanelProps {
@@ -25,14 +24,7 @@ export function LoginBrandPanel({ title, subtitle }: LoginBrandPanelProps) {
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[60%] bg-linear-to-t from-transparent to-transparent dark:from-black/25" />
 
       <div className="relative flex items-center gap-[10px]">
-        <img
-          src={logo}
-          alt="Liner"
-          width={45}
-          height={35}
-          draggable={false}
-          className="theme-logo h-[22px] w-auto object-contain select-none"
-        />
+        <LinerMark size={22} />
         <span className="text-heading font-[650] tracking-[-0.03em] text-text-primary">
           Liner
         </span>

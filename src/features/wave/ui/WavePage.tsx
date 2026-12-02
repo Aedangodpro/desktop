@@ -138,7 +138,7 @@ export default function WavePage() {
               />
             ) : null}
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <span className="text-[10px] font-[600] tracking-[0.09em] text-text-tertiary uppercase">
               {t("wave.eyebrow")}
             </span>
@@ -268,7 +268,7 @@ export default function WavePage() {
               {t("wave.description")}
             </p>
             <Button
-              variant="primary"
+              variant="brand"
               className="mt-3"
               onClick={() => void start()}
             >

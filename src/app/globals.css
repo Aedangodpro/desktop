@@ -34,15 +34,30 @@
   --accent-tertiary: #ff7d7d;
   --accent-warning: #d97706;
 
-  --btn-primary-bg: #18181b;
-  --btn-primary-text: #ffffff;
-
   /* design tokens, see docs/DESIGN.md */
   --fill-subtle: rgba(0, 0, 0, 0.03);
   --fill: rgba(0, 0, 0, 0.05);
   --fill-hover: rgba(0, 0, 0, 0.08);
   --fill-strong: rgba(0, 0, 0, 0.1);
   --surface-glass: rgba(245, 245, 247, 0.92);
+
+  /* Fixed brand accent. Deliberately never sampled from a wallpaper or an
+     album cover: the mark, the player bar and every play control stay this
+     colour for every listener. */
+  --brand-accent: #dcf4ca;
+  --brand-accent-ink: #0f150d;
+  /* The mark is always mint, so light chrome gets a dark badge behind it;
+     dark chrome leaves the badge transparent. */
+  --brand-mark-backdrop: #0d0d10;
+  /* Thin brand strokes need a readable tone on light surfaces: #dcf4ca is
+     only about 1.1:1 against the light player bar. */
+  --brand-stroke: #3f6a2e;
+  /* Gives the mint play pills a boundary on white or near-white panels. */
+  --brand-button-ring: rgba(47, 90, 36, 0.7);
+
+  /* The ordinary filled action, kept separate from the fixed play accent. */
+  --btn-primary-bg: #18181b;
+  --btn-primary-text: #ffffff;
 
   --radius-xs: 4px;
   --radius-lg: 10px;
@@ -77,9 +92,6 @@
   --accent-secondary: #ff5c5c;
   --accent-tertiary: #ff7d7d;
   --accent-warning: #d97706;
-
-  --btn-primary-bg: #18181b;
-  --btn-primary-text: #ffffff;
 
   /* design tokens, see docs/DESIGN.md */
   --fill-subtle: rgba(0, 0, 0, 0.03);
@@ -122,6 +134,9 @@
     --accent-tertiary: #ff9b9b;
     --accent-warning: #ffde9e;
 
+    --brand-mark-backdrop: transparent;
+    --brand-stroke: #dcf4ca;
+    --brand-button-ring: transparent;
     --btn-primary-bg: #d9d9dd;
     --btn-primary-text: #000000;
 
@@ -163,6 +178,9 @@
   --accent-tertiary: #ff9b9b;
   --accent-warning: #ffde9e;
 
+  --brand-mark-backdrop: transparent;
+  --brand-stroke: #dcf4ca;
+  --brand-button-ring: transparent;
   --btn-primary-bg: #d9d9dd;
   --btn-primary-text: #000000;
 
@@ -199,6 +217,12 @@
   --color-accent-secondary: var(--accent-secondary);
   --color-accent-tertiary: var(--accent-tertiary);
   --color-accent-warning: var(--accent-warning);
+
+  --color-brand-accent: var(--brand-accent);
+  --color-brand-accent-ink: var(--brand-accent-ink);
+  --color-brand-mark-backdrop: var(--brand-mark-backdrop);
+  --color-brand-stroke: var(--brand-stroke);
+  --color-brand-button-ring: var(--brand-button-ring);
 
   --color-btn-primary-bg: var(--btn-primary-bg);
   --color-btn-primary-text: var(--btn-primary-text);

@@ -5,7 +5,7 @@ import WindowControls, {
   WINDOW_CONTROLS_LAYOUT_ID,
   WINDOW_CONTROLS_MORPH,
 } from "@/features/navigation/ui/WindowControls";
-import logo from "@/assets/logo.svg";
+import { LinerMark } from "@/shared/ui";
 import { cn } from "@/shared/lib";
 import { IS_WEB_TARGET } from "@/shared/config/runtimeTarget";
 import { HistoryNavIsland } from "./HistoryNavIsland";
@@ -36,14 +36,7 @@ export const Header = forwardRef<HTMLElement, HeaderProps>(function Header(
           title="Liner"
           className="flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
         >
-          <img
-            src={logo}
-            alt="Liner"
-            width={39}
-            height={30}
-            className="h-[30px] w-auto object-contain theme-logo invert dark:invert-0 select-none"
-            draggable={false}
-          />
+          <LinerMark label="Liner" size={30} />
         </Link>
       </div>
 

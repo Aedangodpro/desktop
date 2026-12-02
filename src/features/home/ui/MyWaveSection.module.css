@@ -1,0 +1,26 @@
+.haze {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-color: rgba(10, 14, 8, 0.55);
+  background-image: radial-gradient(
+    135% 200% at 82% 50%,
+    rgba(38, 44, 31, 0.42) 0%,
+    rgba(26, 31, 21, 0.3) 42%,
+    rgba(17, 21, 14, 0.16) 66%,
+    rgba(13, 17, 11, 0.05) 86%,
+    transparent 100%
+  );
+  opacity: 0;
+}
+
+:global(:root[data-theme="dark"]) .haze,
+:global(:root.dark) .haze {
+  opacity: 1;
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme="light"]):not(.light)) .haze {
+    opacity: 1;
+  }
+}

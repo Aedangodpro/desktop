@@ -90,8 +90,9 @@ export function FullscreenTransportControls() {
         <span
           className="inline-flex"
           style={{
-            color: "var(--album-accent, #ffffff)",
-            transition: "color 700ms ease-out",
+            color: "var(--brand-stroke)",
+            // keep the glyph legible over a bright cover as well as a dark one
+            filter: "drop-shadow(0 1px 8px rgba(0, 0, 0, 0.5))",
           }}
         >
           <PlayPauseIcon status={player.status} />

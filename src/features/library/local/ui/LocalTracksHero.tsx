@@ -66,7 +66,7 @@ export default function LocalTracksHero({
       actions={
         <>
           <Button
-            variant="primary"
+            variant="brand"
             onClick={onPlayAll}
             disabled={empty}
             className={`${HERO_BUTTON_CLASS} px-[22px]`}

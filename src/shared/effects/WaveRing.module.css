@@ -1,0 +1,67 @@
+.root {
+  /* Dark chrome uses the mint accent; light chrome needs the darker brand
+     stroke so the dots stay readable on a pale card. */
+  color: var(--brand-stroke);
+  position: relative;
+  pointer-events: none;
+}
+
+/* The reference mark sits in a large, cloudy dark ground: roughly 1.44x the
+   mark's width and 1.76x its height, with no visible plate edge. It is owned by
+   the orb, so it stays centred on the dots at every breakpoint. Light chrome
+   has no dark ground behind the mark. */
+.ground {
+  position: absolute;
+  /* The crop's cloud is a broad olive haze, biased left and a little low. */
+  inset: -40% -14% -36% -30%;
+  background:
+    radial-gradient(
+      ellipse 60% 50% at 46% 48%,
+      rgba(11, 15, 8, 0.84) 0%,
+      rgba(11, 15, 8, 0.55) 48%,
+      rgba(11, 15, 8, 0.14) 76%,
+      rgba(11, 15, 8, 0.04) 92%,
+      transparent 100%
+    ),
+    radial-gradient(
+      ellipse 42% 40% at 68% 60%,
+      rgba(14, 19, 11, 0.52) 0%,
+      rgba(14, 19, 11, 0.18) 55%,
+      transparent 78%
+    ),
+    radial-gradient(
+      ellipse 38% 38% at 30% 34%,
+      rgba(8, 12, 6, 0.44) 0%,
+      rgba(8, 12, 6, 0.14) 55%,
+      transparent 74%
+    ),
+    radial-gradient(
+      ellipse 55% 60% at 36% 66%,
+      rgba(90, 100, 72, 0.15) 0%,
+      transparent 72%
+    );
+  filter: blur(22px);
+  opacity: 0;
+  pointer-events: none;
+}
+
+:global(:root[data-theme="dark"]) .ground,
+:global(:root.dark) .ground {
+  opacity: 1;
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme="light"]):not(.light)) .ground {
+    opacity: 1;
+  }
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  user-select: none;
+}

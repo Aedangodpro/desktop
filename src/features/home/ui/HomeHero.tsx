@@ -110,9 +110,9 @@ export function HomeHero({ fallback }: { fallback: PopularItem | null }) {
           </span>
         ) : null}
         <Button
-          variant="secondary"
+          variant="brand"
           onClick={handleAction}
-          className="mt-[4px] !h-[32px] !rounded-full !border-0 px-[14px] sm:mt-[6px] sm:!h-[34px] sm:px-[16px]"
+          className="mt-[4px] !h-[32px] !rounded-full px-[14px] sm:mt-[6px] sm:!h-[34px] sm:px-[16px]"
         >
           <span className="flex items-center gap-[7px]">
             {playing ? <PauseFill size={15} /> : <PlayFill size={15} />}
