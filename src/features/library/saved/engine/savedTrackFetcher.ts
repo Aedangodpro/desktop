@@ -13,6 +13,7 @@ import type { Track } from "@/shared/types";
 import { isBetterLyricsCandidate, lyricsCache } from "@/features/lyrics";
 import { resolvePlaybackStream } from "@/features/player/engine/streamResolver";
 import type { FailureKind, SavedAudioSource } from "./savedTrackSync";
+import { timeoutSignal } from "@/shared/utils/abortSignal";
 
 const COVER_TIMEOUT_MS = 15_000;
 const LYRICS_TIMEOUT_MS = 30_000;
@@ -75,7 +76,7 @@ async function fetchCover(
   if (!coverUrl || !/^https?:\/\//.test(coverUrl)) return undefined;
   try {
     const res = await fetch(coverUrl, {
-      signal: AbortSignal.timeout(COVER_TIMEOUT_MS),
+      signal: timeoutSignal(COVER_TIMEOUT_MS),
     });
     if (!res.ok) return undefined;
     const mimeType = res.headers.get("content-type") ?? "";
@@ -112,7 +113,7 @@ export async function findLyrics(
   try {
     for await (const event of api.streamLyrics(
       track.id,
-      AbortSignal.timeout(LYRICS_TIMEOUT_MS),
+      timeoutSignal(LYRICS_TIMEOUT_MS),
       lyricsHint(track),
     )) {
       if (event.type !== "provider" || event.status !== "found") continue;

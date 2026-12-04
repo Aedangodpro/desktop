@@ -1,4 +1,5 @@
 import { untilAborted } from "@/shared/utils/abort";
+import { timeoutSignal } from "@/shared/utils/abortSignal";
 import { getTvOauthClient } from "./tvOauthClient";
 import {
   pollTvDeviceToken,
@@ -168,7 +169,7 @@ export async function completeYoutubeTvSignIn(
 async function refresh(
   current: YoutubeAuthTokens,
 ): Promise<YoutubeAuthTokens | null> {
-  const signal = AbortSignal.timeout(REFRESH_TIMEOUT_MS);
+  const signal = timeoutSignal(REFRESH_TIMEOUT_MS);
   try {
     const next = await refreshTvTokens(
       await getTvOauthClient(signal),

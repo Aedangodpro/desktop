@@ -16,6 +16,7 @@ import type { SoundCloudSearchOptions } from "./catalogSearch";
 import { getLocalImportHandler } from "./localImports";
 import type { Track } from "@/shared/contracts";
 import { telemetry } from "@/shared/telemetry";
+import { anySignal } from "@/shared/utils/abortSignal";
 import type {
   PublicUser,
   UpdateProfileInput,
@@ -1239,7 +1240,7 @@ export const api = {
     try {
       res = await fetch(`${getApiBaseUrl()}${path}`, {
         signal: signal
-          ? AbortSignal.any([signal, connect.signal])
+          ? anySignal([signal, connect.signal])
           : connect.signal,
         headers: {
           // a known instrumental comes back as plain json instead of a stream

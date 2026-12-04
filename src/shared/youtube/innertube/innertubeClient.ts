@@ -8,6 +8,7 @@ import {
 } from "../auth/youtubeAuthSession";
 import { USER_AGENT_HEADER_OVERRIDE } from "./userAgentOverride";
 import { innertubeProxyUrl } from "@/web/proxyUrls";
+import { anySignal, timeoutSignal } from "@/shared/utils/abortSignal";
 
 export type InnertubeEndpoint =
   "search" | "browse" | "next" | "player" | "account/accounts_list";
@@ -132,11 +133,11 @@ export async function postInnertube(
         headers: buildHeaders(profile, visitorData, authorization),
         body: JSON.stringify(payload),
         signal: options.signal
-          ? AbortSignal.any([
+          ? anySignal([
               options.signal,
-              AbortSignal.timeout(INNERTUBE_TIMEOUT_MS),
+              timeoutSignal(INNERTUBE_TIMEOUT_MS),
             ])
-          : AbortSignal.timeout(INNERTUBE_TIMEOUT_MS),
+          : timeoutSignal(INNERTUBE_TIMEOUT_MS),
       });
     } catch (error) {
       if (options.signal?.aborted) throw error;

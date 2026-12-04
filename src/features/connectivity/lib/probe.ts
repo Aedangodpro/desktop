@@ -1,5 +1,6 @@
 import { DIAG_ENDPOINTS } from "./diagnostics";
 import type { ConnectionProbe } from "./classify";
+import { timeoutSignal } from "@/shared/utils/abortSignal";
 
 const API_PROBE_TIMEOUT_MS = 6000;
 
@@ -7,7 +8,7 @@ async function probeApi(): Promise<ConnectionProbe["api"]> {
   try {
     const res = await fetch(`${DIAG_ENDPOINTS.api}/health`, {
       cache: "no-store",
-      signal: AbortSignal.timeout(API_PROBE_TIMEOUT_MS),
+      signal: timeoutSignal(API_PROBE_TIMEOUT_MS),
     });
     return { ok: res.ok, status: res.status };
   } catch {

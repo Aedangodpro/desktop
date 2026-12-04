@@ -10,6 +10,7 @@ import { assertStreamReachable, isPlaybackRefused } from "./streamProbe";
 import type { ResolvedAudioStream } from "./innertubeAudioFormats";
 import { IS_WEB_TARGET } from "@/shared/config/runtimeTarget";
 import { markStartupStage } from "@/shared/media/playbackStartupTrace";
+import { anySignal } from "@/shared/utils/abortSignal";
 
 export type { ResolvedAudioStream } from "./innertubeAudioFormats";
 
@@ -161,7 +162,7 @@ export async function resolveDirectAudioStream(
   // its stream probe instead of finishing them for an already-playing track.
   // The token mint itself takes no signal; only what follows it is cancelled.
   const signal = options.signal
-    ? AbortSignal.any([options.signal, race.signal])
+    ? anySignal([options.signal, race.signal])
     : race.signal;
   const candidates: Promise<ResolvedAudioStream>[] = [];
   if (webRemixAllowed) {

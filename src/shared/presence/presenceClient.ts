@@ -1,6 +1,7 @@
 import { getAuthSession, getValidAccessToken } from "../api/auth-session";
 import { getApiBaseUrl } from "../api/baseUrl";
 import { APP_VERSION } from "../config/version";
+import { timeoutSignal } from "../utils/abortSignal";
 
 const DEFAULT_INTERVAL_MS = 60_000;
 const MIN_INTERVAL_MS = 15_000;
@@ -97,7 +98,7 @@ export class PresenceClient {
           platform: getPlatform(),
         }),
         keepalive: true,
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal: timeoutSignal(REQUEST_TIMEOUT_MS),
       });
 
       const suggested =

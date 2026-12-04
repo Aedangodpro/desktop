@@ -1,4 +1,5 @@
 import { untilAborted } from "@/shared/utils/abort";
+import { timeoutSignal } from "@/shared/utils/abortSignal";
 import { TV_PROFILE } from "../innertube/playbackProfiles";
 import { USER_AGENT_HEADER_OVERRIDE } from "../innertube/userAgentOverride";
 
@@ -49,7 +50,7 @@ async function loadTvOauthClient(signal?: AbortSignal): Promise<TvOauthClient> {
 
 export function getTvOauthClient(signal?: AbortSignal): Promise<TvOauthClient> {
   cachedClient ??= loadTvOauthClient(
-    AbortSignal.timeout(LOAD_TIMEOUT_MS),
+    timeoutSignal(LOAD_TIMEOUT_MS),
   ).catch((error: unknown) => {
     cachedClient = null;
     throw error;

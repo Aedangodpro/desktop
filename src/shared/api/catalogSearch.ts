@@ -3,6 +3,7 @@ import { searchSoundCloudTracks } from "@/shared/media/soundcloud";
 import { mergeSoundCloudTracks } from "@/shared/media/search";
 import { isAbortError } from "@/shared/utils/abort";
 import { log } from "@/shared/utils/logger";
+import { anySignal, timeoutSignal } from "@/shared/utils/abortSignal";
 
 const SOUNDCLOUD_SEARCH_TIMEOUT_MS = 2_500;
 
@@ -20,8 +21,8 @@ export interface SoundCloudSearchOptions {
 
 async function soundCloudTracksOrEmpty(query: string, signal?: AbortSignal) {
   if (signal?.aborted) return [];
-  const timeout = AbortSignal.timeout(SOUNDCLOUD_SEARCH_TIMEOUT_MS);
-  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const timeout = timeoutSignal(SOUNDCLOUD_SEARCH_TIMEOUT_MS);
+  const combined = signal ? anySignal([signal, timeout]) : timeout;
   try {
     return await searchSoundCloudTracks(query, combined);
   } catch (error) {

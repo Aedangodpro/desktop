@@ -6,6 +6,7 @@ import {
 } from "@/shared/media/saved";
 import type { Track } from "@/shared/types";
 import { log } from "@/shared/utils/logger";
+import { timeoutSignal } from "@/shared/utils/abortSignal";
 import {
   isOfflineMode,
   useOfflineModeStore,
@@ -128,7 +129,7 @@ const sync = createSavedTrackSync({
     return usage ?? { bytes: 0, freeBytes: null };
   },
   saveTrack: (track) =>
-    saveTrackToDevice(track, AbortSignal.timeout(5 * 60_000)),
+    saveTrackToDevice(track, timeoutSignal(5 * 60_000)),
   saveLyrics: saveLyricsToDevice,
   remove: async (trackIds) => {
     await window.linerElectron?.savedTracksRemove(trackIds);

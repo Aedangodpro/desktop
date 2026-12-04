@@ -1,6 +1,7 @@
 import { asRecord } from "@/shared/utils/json";
 import { parseVisitorData } from "./visitorData";
 import { innertubeProxyUrl } from "@/web/proxyUrls";
+import { timeoutSignal } from "@/shared/utils/abortSignal";
 
 /**
  * Client-side YouTube visitorData session manager.
@@ -59,7 +60,7 @@ async function fetchFromSwData(): Promise<string> {
   const res = await fetch(
     innertubeProxyUrl("https://www.youtube.com/sw.js_data"),
     {
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      signal: timeoutSignal(FETCH_TIMEOUT_MS),
       headers: { "user-agent": browserUserAgent() },
     },
   );
@@ -88,7 +89,7 @@ async function fetchFromVisitorEndpoint(): Promise<string> {
     ),
     {
       method: "POST",
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      signal: timeoutSignal(FETCH_TIMEOUT_MS),
       headers: {
         "content-type": "application/json",
         "x-youtube-client-name": "1",

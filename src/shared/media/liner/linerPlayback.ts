@@ -4,6 +4,7 @@ import { isAbortError } from "@/shared/utils/abort";
 import { log } from "@/shared/utils/logger";
 import { markStartupStage } from "@/shared/media/playbackStartupTrace";
 import { mediaProxyUrl } from "@/web/proxyUrls";
+import { anySignal, timeoutSignal } from "@/shared/utils/abortSignal";
 
 export interface LinerAudioStream {
   url: string;
@@ -103,7 +104,7 @@ export async function resolveLinerStream(
     return null;
   }
   markStartupStage("r2:start");
-  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  const timeout = timeoutSignal(REQUEST_TIMEOUT_MS);
   try {
     const token = await Promise.race([
       getValidAccessToken(),
@@ -119,7 +120,7 @@ export async function resolveLinerStream(
     const res = await requestPlayback(
       videoId,
       token,
-      signal ? AbortSignal.any([signal, timeout]) : timeout,
+      signal ? anySignal([signal, timeout]) : timeout,
     );
     markStartupStage("r2:response", String(res.status));
     if (res.ok) {
@@ -193,7 +194,7 @@ export async function probeLinerPlayback(
     result.totalMs = Math.round(performance.now() - started);
     return result;
   }
-  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  const timeout = timeoutSignal(REQUEST_TIMEOUT_MS);
   try {
     const token = await Promise.race([
       getValidAccessToken(),
